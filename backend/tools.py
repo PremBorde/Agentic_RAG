@@ -395,6 +395,7 @@ def detect_image_search_intent(text: str, chat_history_str: str = "") -> Optiona
         return None
 
     visual_terms = r"(?:images?|imgs?|pictures?|pics?|pix|photos?|photographs?|diagrams?|schematics?|visuals?|wallpapers?|illustrations?|infographics?|figures?|drawings?|logos?)"
+    visual_modifiers = r"(?:(?:just|only|some|more|clear|individual|solo|single|portrait|full|hd|high[\s-]*res(?:olution)?|another|different|a|an|the)\s+)*"
 
     # Check continuation / replay requests (e.g. "show them again", "show it again", "show pics again", "show that again")
     cont_m = re.match(r"^(?:please\s+)?(?:can\s+you\s+)?(?:show|display|get|fetch|find)\s+(?:them|it|these|those|that|pics|pictures|images|diagrams)?\s*(?:again|once more)", t)
@@ -413,8 +414,8 @@ def detect_image_search_intent(text: str, chat_history_str: str = "") -> Optiona
         else:
             return ("image_search", {"search_query": None, "needs_clarification": True, "pronoun": "that", "is_diagram": False})
 
-    # Check possessive pronoun queries: "can you show his img?", "show his photo", "show its logo", "show her image"
-    pat_possessive = rf"^(?:please\s+)?(?:can\s+you\s+)?(?:could\s+you\s+)?(?:show|display|get|give|fetch|find)\s+(?:me\s+)?(his|her|its|their|the)\s+{visual_terms}(?:\s+(?:of|for)\s+(.*))?$"
+    # Check possessive pronoun queries: "can you show his img?", "show his photo", "just his solo photo"
+    pat_possessive = rf"^(?:please\s+)?(?:can\s+you\s+)?(?:could\s+you\s+)?(?:(?:just|only)\s+)?(?:show|display|get|give|fetch|find)\s+(?:me\s+)?(his|her|its|their|the)\s+{visual_modifiers}{visual_terms}(?:\s+(?:of|for)\s+(.*))?$"
     m_poss = re.match(pat_possessive, t.strip().rstrip("?.!"), re.IGNORECASE)
     if m_poss:
         pronoun = m_poss.group(1).lower()
@@ -432,8 +433,8 @@ def detect_image_search_intent(text: str, chat_history_str: str = "") -> Optiona
         else:
             return ("image_search", {"search_query": None, "needs_clarification": True, "pronoun": pronoun, "is_diagram": is_diag})
 
-    # Check objective pronoun queries: "show me img of him", "pictures of her", "photo of it"
-    pat_objective = rf"^(?:please\s+)?(?:can\s+you\s+)?(?:could\s+you\s+)?(?:show\s+(?:me\s+)?|display\s+|get\s+(?:me\s+)?|find\s+(?:me\s+)?){visual_terms}\s+(?:of|for)\s+(him|her|it|them|this|that)$"
+    # Check objective pronoun queries: "show me img of him", "just individual img of him", "pictures of her"
+    pat_objective = rf"^(?:please\s+)?(?:can\s+you\s+)?(?:could\s+you\s+)?(?:show\s+(?:me\s+)?|display\s+|get\s+(?:me\s+)?|find\s+(?:me\s+)?)?{visual_modifiers}{visual_terms}\s+(?:of|for)\s+(him|her|it|them|this|that)$"
     m_obj = re.match(pat_objective, t.strip().rstrip("?.!"), re.IGNORECASE)
     if m_obj:
         pronoun = m_obj.group(1).lower()
@@ -451,8 +452,8 @@ def detect_image_search_intent(text: str, chat_history_str: str = "") -> Optiona
         rf"^(?:please\s+)?(?:can\s+you\s+)?(?:could\s+you\s+)?(?:show\s+(?:me\s+)?|find\s+(?:me\s+)?|search\s+(?:for\s+)?|look\s+up\s+|display\s+|get\s+(?:me\s+)?|give\s+(?:me\s+)?|fetch\s+|provide\s+(?:me\s+)?)(?:some\s+)?(?:the\s+)?(?:an\s+|a\s+)?{visual_terms}(?:\s+(?:of|for|about|showing|depicting))?\s*(.*)$",
         # 2. Search commands: image search for ..., img search ..., pic search ...
         rf"^(?:(?:image|img|pic|picture|photo)\s+search(?:\s+for)?)\s*(.*)$",
-        # 3. Direct noun phrases: img of ..., pictures of ..., diagram of ...
-        rf"^{visual_terms}\s+(?:of|for|about|showing|depicting)\s+(.*)$",
+        # 3. Direct noun phrases: img of ..., just individual img of ..., diagram of ...
+        rf"^{visual_modifiers}{visual_terms}\s+(?:of|for|about|showing|depicting)\s+(.*)$",
         # 4. Visual guides/reference: visual reference for ...
         r"^(?:visual\s+reference|visual\s+representation|visual\s+guide)\s+(?:for|of|about)\s+(.*)$",
         # 5. Suffix terms: mortal img, cat picture, transformer diagram

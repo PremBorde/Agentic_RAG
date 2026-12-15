@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: agentic-rag-backend
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python scripts/preload_models.py
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: EMBEDDING_BATCH_SIZE
+        value: "8"
+      - key: FASTEMBED_THREADS
+        value: "1"
+      - key: FASTEMBED_CACHE_PATH
+        value: data/models/fastembed
+      - key: MAX_CONCURRENT_INGESTIONS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"

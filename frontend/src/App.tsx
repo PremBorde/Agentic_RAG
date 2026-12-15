@@ -953,8 +953,28 @@ export default function App() {
       });
 
       clearInterval(progressInterval);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || data.message || 'Upload failed');
+      const rawText = await res.text().catch(() => '');
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+      if (!res.ok) {
+        let errMsg = data.detail || data.message;
+        if (!errMsg) {
+          if (res.status === 413) {
+            errMsg = 'File exceeds upload proxy limit (HTTP 413). Try a PDF under 4.5 MB.';
+          } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+            errMsg = `Server unavailable or ran out of memory while indexing (HTTP ${res.status}). Wait a moment or try a smaller file.`;
+          } else if (res.status === 429) {
+            errMsg = 'Too many requests (HTTP 429). Please wait a few seconds and retry.';
+          } else {
+            errMsg = `Upload failed (HTTP ${res.status || 'network error'})`;
+          }
+        }
+        throw new Error(errMsg);
+      }
 
       setUploadProgress(100);
       setUploadStep('Indexed into knowledge base successfully!');

@@ -1,6 +1,8 @@
 import os
 import io
 import re
+import gc
+import asyncio
 import logging
 from typing import Optional
 from datetime import datetime
@@ -31,6 +33,19 @@ logger = logging.getLogger("document_service")
 
 MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB limit
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".csv", ".json"}
+_INGEST_SEMAPHORE: Optional[asyncio.Semaphore] = None
+
+
+def _get_ingest_semaphore() -> asyncio.Semaphore:
+    """Caps concurrent document ingestions per process to prevent memory spikes on 512MB instances."""
+    global _INGEST_SEMAPHORE
+    if _INGEST_SEMAPHORE is None:
+        try:
+            limit = max(1, int(os.getenv("MAX_CONCURRENT_INGESTIONS", "1")))
+        except ValueError:
+            limit = 1
+        _INGEST_SEMAPHORE = asyncio.Semaphore(limit)
+    return _INGEST_SEMAPHORE
 
 def extract_youtube_video_id(url_or_id: str) -> str:
     patterns = [
@@ -68,6 +83,17 @@ async def process_uploaded_file(file: UploadFile, user_id: Optional[str] = None)
             detail=f"File exceeds maximum upload limit of 25MB (received {len(bytes_data) / (1024 * 1024):.1f}MB)."
         )
 
+    async with _get_ingest_semaphore():
+        return _ingest_file_bytes(bytes_data, filename, ext, title, user_id=user_id)
+
+
+def _ingest_file_bytes(
+    bytes_data: bytes,
+    filename: str,
+    ext: str,
+    title: str,
+    user_id: Optional[str] = None,
+) -> dict:
     # 1. Parse sections using format-specific parser
     sections = []
     try:
@@ -83,6 +109,10 @@ async def process_uploaded_file(file: UploadFile, user_id: Optional[str] = None)
             sections = parse_plain_or_markdown(bytes_data)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse document: {str(e)}")
+    finally:
+        # Release raw upload buffer before embedding to keep peak RAM low
+        del bytes_data
+        gc.collect()
 
     if not sections or not any(s.get("text") for s in sections):
         raise HTTPException(status_code=400, detail="Uploaded file is empty or contains no readable text.")
