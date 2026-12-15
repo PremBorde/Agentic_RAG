@@ -49,6 +49,21 @@ class TestRenderMemoryAndImageRouting(unittest.TestCase):
         self.assertIn("![alt](url)", gen_prompt.template)
         self.assertIn("![alt](url)", conv_prompt.template)
 
+    def test_resume_and_attachment_recheck_route_to_document_rag(self):
+        from backend.services.router import QueryIntent, classify_query
+
+        d1 = classify_query("Whose Resume is this?", doc_count=1)
+        self.assertEqual(d1.intent, QueryIntent.DOCUMENT_RAG)
+        self.assertTrue(d1.rag_invoked)
+
+        d2 = classify_query(
+            "I have attach do check again",
+            doc_count=1,
+            chat_history_str="User: Whose Resume is this?\nAssistant: It looks like you didn't include or attach a resume!",
+        )
+        self.assertEqual(d2.intent, QueryIntent.DOCUMENT_RAG)
+        self.assertTrue(d2.rag_invoked)
+
 
 if __name__ == "__main__":
     unittest.main()

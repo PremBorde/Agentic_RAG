@@ -93,6 +93,7 @@ DOCUMENT_KEYWORDS = {
     "docx", "csv", "json", "note", "notes", "transcript", "transcripts", "youtube",
     "chapter", "chapters", "slide", "slides", "section", "sections", "page", "pages",
     "paper", "papers", "report", "reports", "article", "articles", "manual", "handbook",
+    "resume", "cv", "attach", "attached", "attachment", "syllabus", "contract", "invoice",
     "contract", "contracts", "agreement", "agreements", "policy", "policies",
     "record", "records", "table", "dataset", "corpus", "uploaded", "attachment", "attachments",
     "coursework", "syllabus", "assignment", "assignments", "guideline", "guidelines",
@@ -265,6 +266,26 @@ def classify_query(
 
     if is_continuation:
         hist_lower = chat_history_str.lower() if chat_history_str else ""
+        doc_attach_terms = ["attach", "attached", "attachment", "upload", "uploaded", "resume", "cv", "document", "pdf", "file"]
+        is_doc_recheck = doc_count > 0 and (
+            any(w in t_query for w in doc_attach_terms)
+            or (
+                any(w in hist_lower for w in doc_attach_terms)
+                and not any(w in hist_lower for w in ["email", "gmail", "inbox", "calendar", "meeting"])
+            )
+        )
+        if is_doc_recheck:
+            decision = RoutingDecision(
+                intent=QueryIntent.DOCUMENT_RAG,
+                is_fast_path=False,
+                is_welcome_card=False,
+                reason="Follow-up attachment/document recheck routed to indexed documents",
+                selected_path="faiss_document_rag",
+                rag_invoked=True,
+                tools_selected=["retriever"]
+            )
+            _log_routing(query, decision)
+            return decision
         if any(w in hist_lower for w in ["calendar", "meeting", "meetings", "event", "schedule"]):
             decision = RoutingDecision(
                 intent=QueryIntent.CALENDAR,
@@ -279,8 +300,8 @@ def classify_query(
             )
             _log_routing(query, decision)
             return decision
-        else:
-            # Route to Gmail search when emails were requested or general post-connection check
+        elif any(w in hist_lower for w in ["email", "gmail", "inbox", "google", "connect", "permission", "oauth"]) or any(w in t_query for w in ["connect", "connected", "link", "account"]):
+            # Route to Gmail search when emails or Google connection were referenced
             decision = RoutingDecision(
                 intent=QueryIntent.GMAIL,
                 sub_action="search_emails",
@@ -426,7 +447,7 @@ def classify_query(
         try:
             from backend.vector_store import indexed_documents
             q_low = effective_norm.lower()
-            q_tokens = set(re.findall(r'[a-zA-Z0-9_\-]+', q_low))
+            q_tokens = set(re.findall(r'[a-zA-Z0-9]+', q_low))
             STOP_TOKENS = {"and", "the", "for", "with", "from", "list", "detail", "details", "merged", "pdf", "docx", "txt", "md", "csv", "json"}
             for idoc in indexed_documents:
                 t = idoc.get("title", "").strip().lower()
@@ -436,7 +457,7 @@ def classify_query(
                 if t in q_low or (len(base_name) > 3 and base_name in q_low):
                     matches_indexed_doc = True
                     break
-                doc_tokens = [tok for tok in re.findall(r'[a-zA-Z0-9_\-]+', base_name) if len(tok) >= 3 and tok not in STOP_TOKENS]
+                doc_tokens = [tok for tok in re.findall(r'[a-zA-Z0-9]+', base_name) if len(tok) >= 3 and tok not in STOP_TOKENS]
                 if any(dt in q_tokens or any(dt in qt for qt in q_tokens if len(dt) >= 4) for dt in doc_tokens):
                     matches_indexed_doc = True
                     break
