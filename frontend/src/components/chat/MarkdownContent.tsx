@@ -234,11 +234,21 @@ export function MarkdownContent({
     return React.Children.map(children, (child) => {
       if (typeof child !== 'string') return child;
 
-      // Normalize any malformed citation patterns from LLMs, e.g. "([2 [6263] -81])", "([2, 62-81])", or "([1])"
+      // Normalize inline LaTeX symbols (no remark-math installed) and malformed citation patterns from LLMs
       const normalizedChild = child
+        .replace(/\$\\rightarrow\$|\\rightarrow/g, '→')
+        .replace(/\$\\leftarrow\$|\\leftarrow/g, '←')
+        .replace(/\$\\leftrightarrow\$|\\leftrightarrow/g, '↔')
+        .replace(/\$\\Rightarrow\$|\\Rightarrow/g, '⇒')
+        .replace(/\$\\approx\$|\\approx/g, '≈')
+        .replace(/\$\\leq?\$|\\leq?/g, '≤')
+        .replace(/\$\\geq?\$|\\geq?/g, '≥')
+        .replace(/\$\\neq\$|\\neq/g, '≠')
+        .replace(/\$\\times\$|\\times/g, '×')
         .replace(/\(\s*\[([0-9]{1,2})\b[^\)]*\]\s*\)/g, '[$1]')
         .replace(/\(\s*\[([0-9]{1,2})\]\s*(?:\[\d+\][^\)]*|[^\)]*)\)/g, '[$1]')
-        .replace(/\(\s*\[([0-9]{1,2})\]\s*\)/g, '[$1]');
+        .replace(/\(\s*\[([0-9]{1,2})\]\s*\)/g, '[$1]')
+        .replace(/(\[\d{1,2}\])\s+([.,;:!?])/g, '$1$2');
 
       const parts: React.ReactNode[] = [];
       const regex = /\[(\d+)\]/g;
