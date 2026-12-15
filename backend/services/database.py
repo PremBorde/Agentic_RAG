@@ -4,7 +4,7 @@ import os
 import uuid
 import hashlib
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data"))
@@ -40,11 +40,11 @@ def init_db():
     )
     """)
 
-    # 2. Tasks & Reminders (linked to user_id)
+    # 2. Tasks & Reminders (linked to user_id or guest_id)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY,
-        user_id TEXT REFERENCES users(id),
+        user_id TEXT,
         title TEXT NOT NULL,
         description TEXT DEFAULT '',
         due_date TEXT,
@@ -75,7 +75,9 @@ def init_db():
         payload_json TEXT NOT NULL,
         status TEXT DEFAULT 'pending',
         created_at TEXT NOT NULL,
-        executed_at TEXT
+        executed_at TEXT,
+        expires_at TEXT,
+        audit_log_json TEXT DEFAULT '[]'
     )
     """)
 
@@ -114,7 +116,32 @@ def init_db():
     cursor.execute("PRAGMA table_info(tasks)")
     columns = [row[1] for row in cursor.fetchall()]
     if "user_id" not in columns:
-        cursor.execute("ALTER TABLE tasks ADD COLUMN user_id TEXT REFERENCES users(id)")
+        cursor.execute("ALTER TABLE tasks ADD COLUMN user_id TEXT")
+    else:
+        cursor.execute("PRAGMA foreign_key_list(tasks)")
+        if cursor.fetchall():
+            cursor.execute("PRAGMA foreign_keys=OFF;")
+            cursor.execute("""
+            CREATE TABLE tasks_migrated (
+                id TEXT PRIMARY KEY,
+                user_id TEXT,
+                title TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                due_date TEXT,
+                priority TEXT DEFAULT 'medium',
+                status TEXT DEFAULT 'pending',
+                category TEXT DEFAULT 'general',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """)
+            cursor.execute("""
+            INSERT INTO tasks_migrated (id, user_id, title, description, due_date, priority, status, category, created_at, updated_at)
+            SELECT id, user_id, title, description, due_date, priority, status, category, created_at, updated_at FROM tasks
+            """)
+            cursor.execute("DROP TABLE tasks")
+            cursor.execute("ALTER TABLE tasks_migrated RENAME TO tasks")
+            cursor.execute("PRAGMA foreign_keys=ON;")
 
     # Migration: check and add missing columns to users
     cursor.execute("PRAGMA table_info(users)")
@@ -125,6 +152,14 @@ def init_db():
         cursor.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
     if "updated_at" not in u_cols:
         cursor.execute("ALTER TABLE users ADD COLUMN updated_at TEXT")
+
+    # Migration: check and add missing columns to pending_actions
+    cursor.execute("PRAGMA table_info(pending_actions)")
+    pa_cols = [row[1] for row in cursor.fetchall()]
+    if "expires_at" not in pa_cols:
+        cursor.execute("ALTER TABLE pending_actions ADD COLUMN expires_at TEXT")
+    if "audit_log_json" not in pa_cols:
+        cursor.execute("ALTER TABLE pending_actions ADD COLUMN audit_log_json TEXT DEFAULT '[]'")
 
     # Migration: check and add missing columns to conversations
     cursor.execute("PRAGMA table_info(conversations)")
@@ -489,17 +524,22 @@ def get_relevant_memories_text(user_id: Optional[str] = None) -> str:
 # Pending Actions (Human-in-the-Loop Approvals)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def create_pending_action(action_type: str, summary: str, payload: Dict[str, Any]) -> str:
+def create_pending_action(action_type: str, summary: str, payload: Dict[str, Any], ttl_minutes: int = 30) -> str:
     action_id = f"act_{uuid.uuid4().hex[:12]}"
-    now = datetime.utcnow().isoformat()
+    now_dt = datetime.utcnow()
+    now = now_dt.isoformat()
+    expires_at = (now_dt + timedelta(minutes=ttl_minutes)).isoformat()
+    audit_log = [{"event": "proposed", "at": now, "actor": payload.get("user_id")}]
     conn = get_db_connection()
     conn.execute(
-        "INSERT INTO pending_actions (id, action_type, summary, payload_json, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-        (action_id, action_type, summary, json.dumps(payload), now)
+        "INSERT INTO pending_actions (id, action_type, summary, payload_json, status, created_at, expires_at, audit_log_json) "
+        "VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)",
+        (action_id, action_type, summary, json.dumps(payload), now, expires_at, json.dumps(audit_log)),
     )
     conn.commit()
     conn.close()
     return action_id
+
 
 def get_pending_action(action_id: str) -> Optional[Dict[str, Any]]:
     conn = get_db_connection()
@@ -509,14 +549,66 @@ def get_pending_action(action_id: str) -> Optional[Dict[str, Any]]:
         return None
     d = dict(row)
     d["payload"] = json.loads(d["payload_json"])
+    try:
+        d["audit_log"] = json.loads(d.get("audit_log_json") or "[]")
+    except Exception:
+        d["audit_log"] = []
     return d
 
-def update_action_status(action_id: str, status: str) -> bool:
+
+def claim_pending_action_for_execution(action_id: str, actor_id: Optional[str] = None) -> tuple[bool, str, Optional[Dict[str, Any]]]:
+    """
+    Atomically transitions a pending action from 'pending' to 'executing' if not expired.
+    Prevents race conditions and duplicate execution under concurrent approval requests.
+    """
     now = datetime.utcnow().isoformat()
     conn = get_db_connection()
+    try:
+        row = conn.execute("SELECT * FROM pending_actions WHERE id = ?", (action_id,)).fetchone()
+        if not row:
+            return False, f"Action ID '{action_id}' not found.", None
+        d = dict(row)
+        d["payload"] = json.loads(d["payload_json"])
+        if d["status"] != "pending":
+            return False, f"Action has already been {d['status']}. Duplicate execution blocked.", d
+        if d.get("expires_at") and d["expires_at"] <= now:
+            audit_log = json.loads(d.get("audit_log_json") or "[]")
+            audit_log.append({"event": "expired", "at": now, "actor": actor_id})
+            conn.execute(
+                "UPDATE pending_actions SET status = 'expired', audit_log_json = ? WHERE id = ? AND status = 'pending'",
+                (json.dumps(audit_log), action_id),
+            )
+            conn.commit()
+            return False, "Action approval window has expired. Please request a fresh proposal.", d
+
+        audit_log = json.loads(d.get("audit_log_json") or "[]")
+        audit_log.append({"event": "approved_executing", "at": now, "actor": actor_id})
+        cur = conn.execute(
+            "UPDATE pending_actions SET status = 'executing', audit_log_json = ? WHERE id = ? AND status = 'pending'",
+            (json.dumps(audit_log), action_id),
+        )
+        conn.commit()
+        if cur.rowcount != 1:
+            return False, "Action is already being processed or has already been executed.", d
+        return True, "ok", d
+    finally:
+        conn.close()
+
+
+def update_action_status(action_id: str, status: str, note: Optional[str] = None, actor_id: Optional[str] = None) -> bool:
+    now = datetime.utcnow().isoformat()
+    conn = get_db_connection()
+    row = conn.execute("SELECT audit_log_json FROM pending_actions WHERE id = ?", (action_id,)).fetchone()
+    audit_log = []
+    if row and row["audit_log_json"]:
+        try:
+            audit_log = json.loads(row["audit_log_json"])
+        except Exception:
+            audit_log = []
+    audit_log.append({"event": status, "at": now, "actor": actor_id, "note": note})
     cur = conn.execute(
-        "UPDATE pending_actions SET status = ?, executed_at = ? WHERE id = ?",
-        (status, now, action_id)
+        "UPDATE pending_actions SET status = ?, executed_at = ?, audit_log_json = ? WHERE id = ?",
+        (status, now, json.dumps(audit_log), action_id),
     )
     conn.commit()
     updated = cur.rowcount > 0

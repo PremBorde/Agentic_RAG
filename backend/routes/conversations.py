@@ -14,20 +14,13 @@ from backend.services.database import (
     get_conversation_owner,
     get_db_connection
 )
-from backend.utils.auth import get_current_user_id
+from backend.utils.auth import get_current_user_id, resolve_actor_id
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
 def _resolve_user_id(request: Request) -> str:
     """Resolves authenticated user_id or assigns a deterministic session guest ID."""
-    uid = get_current_user_id(request)
-    if uid:
-        return uid
-    if hasattr(request, "session"):
-        if "guest_id" not in request.session:
-            request.session["guest_id"] = f"guest_{uuid.uuid4().hex[:12]}"
-        return request.session["guest_id"]
-    return "guest_default"
+    return resolve_actor_id(request)
 
 def _assert_ownership(thread_id: str, active_user_id: str):
     """Enforces strict multi-user ownership check."""

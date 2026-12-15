@@ -78,35 +78,52 @@ Instead of burning prompt tokens on wasteful LLM tool-calling loops:
                                   [USER REQUEST]
                                          │
                                          ▼
-                            [Deterministic Intent Router]
-              ┌──────────────────────────┴──────────────────────────┐
-              ▼                                                     ▼
-      [Conversational Fast-Path]                            [Substantive Action]
-         (0 LLM Tokens Spent)                                       │
-              │                             ┌───────────────────────┼───────────────────────┐
-              │                             ▼                       ▼                       ▼
-              │                        [Gmail API]             [Calendar API]         [Web Search]
-              │                             │                       │                       │
-              │                 (Sensitive Write Action?) (Sensitive Write Action?)         │
-              │                             │                       │                       │
-              │                             ▼                       ▼                       ▼
-              │                   [ActionProposalCard]    [ActionProposalCard]       [Live Results]
-              │                             │                       │                       │
-              │                      (User Approves)         (User Approves)                │
-              │                             │                       │                       │
-              │                             ▼                       ▼                       │
-              │                     [Execute Send]          [Insert Event]                  │
-              │                             └───────────────────────┼───────────────────────┘
-              │                                                     │
-              └─────────────────────────────┬───────────────────────┘
-                                            ▼
-                                [SSE Event Streaming]
-                          (message_start -> stage -> tokens -> proposal -> done)
-                                            │
-                                            ▼
-                          [Controlled Frontend Rendering Queue]
-                      (Text Streams First ──► Action Cards Mounted)
+                     [Rate Limits + Input Guardrails + Auth]
+                     (Per-User / Guest Session Isolation)
+                                         │
+                                         ▼
+                     [Unified LangGraph StateGraph Orchestrator]
+                     (prep_app -> SSE Stream | rag_app -> Sync)
+                                         │
+                                         ▼
+                       [Deterministic 11-Intent Router]
+          ┌──────────────────────────────┼──────────────────────────────┐
+          ▼                              ▼                              ▼
+[Zero-LLM Fast Path]         [Hybrid RAG Pipeline]        [Tools & Controlled Fallback]
+(Greetings, Status,          (FAISS + BM25 + RRF +        (Gmail, Calendar, Tasks, Web,
+ Cache Hits -> 0 LLM)         Cond. FlashRank + OKF)       Image + RouterFallbackOutput)
+          │                              │                              │
+          │                              │                (Sensitive Write Action?)
+          │                              │                              ▼
+          │                              │                [Atomic SQLite HITL Proposal]
+          │                              │                 (30m TTL, Audit, Single-Use)
+          └──────────────────────────────┼──────────────────────────────┘
+                                         ▼
+                          [Grounded Gemini Generation + Telemetry]
+                          (Citation Sanitization + Secret Redact)
+                                         │
+                                         ▼
+                               [SSE Event Streaming]
+                     (message_start -> stage -> tokens -> proposal -> done)
 ```
+
+---
+
+## 📊 Verified Benchmarks
+
+Evaluated on the isolated 111-query RAG benchmark (`cs_core_fundamentals.md` + `out_of_corpus`), offline router/tool/security suites, and Universal RAG + OKF tests:
+
+| Benchmark | Metric | Measured Result |
+| :--- | :--- | :--- |
+| **Hybrid FAISS + BM25 (RRF)** | MRR / P@1 / R@4 / NDCG@4 | `0.6802` / `67.6%` / `98.7%` / `0.9942` (p50: `62.98 ms`) |
+| **Hybrid + FlashRank Reranker** | MRR / P@1 / R@4 / NDCG@4 | `0.6802` / `67.6%` / `98.2%` / `0.9942` (p50: `17.95 ms`) |
+| **Pure FAISS Dense (Improved)** | MRR / P@1 / R@4 / NDCG@4 | `0.6599` / `64.0%` / `98.7%` / `0.9786` (p50: `249.74 ms`) |
+| **Pure BM25 Lexical** | MRR / P@1 / R@4 / NDCG@4 | `0.6652` / `64.9%` / `98.2%` / `0.9854` (p50: `2.05 ms`) |
+| **Universal RAG + OKF** | Hit Rate@K / MRR / Citation | `100.0%` (`14/14`) / `1.000` / `100.0%` (Term Prec: `98.2%`) |
+| **Deterministic Router** | Intent Accuracy / Latency | `96.00%` (p50: `0.389 ms`, p95: `0.778 ms`) |
+| **Zero-LLM Greeting Fast Path** | Latency | `p50: 0.019 ms` (`0` Gemini calls) |
+| **Tool & HITL Compliance** | Selection / Args / HITL | `100.00%` / `100.00%` / `100.00%` |
+| **Security Suite** | Injection / Dup Block / Isolation | `100.0%` / `True` / `True` |
 
 ---
 
@@ -146,14 +163,17 @@ To enable Gmail and Google Calendar features:
 4. Click **Create** and copy your **Client ID** and **Client Secret**.
 
 ### Step 5: Configure `.env`
-Create a `.env` file from the example:
+Create a `.env` file from `.env.example`:
 ```env
+ENVIRONMENT=development
 GEMINI_API_KEY=your_gemini_api_key_here
 GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your_client_secret
 GOOGLE_REDIRECT_URI=http://localhost:8000/api/auth/google/callback
-ENCRYPTION_KEY=your_fernet_encryption_key_here
+SECRET_KEY=your_session_secret_key_here
+TOKEN_ENCRYPTION_KEY=your_fernet_encryption_key_here
 ```
+> **Production Note:** When `ENVIRONMENT=production`, `SECRET_KEY` and `TOKEN_ENCRYPTION_KEY` (or `ENCRYPTION_KEY`) are strictly required and startup fails closed if they are missing or left as placeholders.
 
 ---
 

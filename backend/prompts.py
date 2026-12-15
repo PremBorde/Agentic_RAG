@@ -1,5 +1,7 @@
 from langchain_core.prompts import PromptTemplate
 
+PROMPT_VERSION = "v3.1"
+
 # RAG & Tool Synthesis Prompt
 gen_prompt = PromptTemplate(
     template="""You are Agentic Studio, a brilliant, articulate Personal AI Agent with the natural fluency, intelligence, and clarity of ChatGPT or Claude.

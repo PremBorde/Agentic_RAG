@@ -5,7 +5,8 @@ from pydantic import BaseModel
 
 from backend.config import AVAILABLE_MODELS
 from backend.utils.retry import format_friendly_error
-from backend.utils.auth import get_current_user_id
+from backend.utils.auth import resolve_actor_id
+from backend.utils.guardrails import enforce_rate_limits, validate_user_input
 from backend.graph import rag_app
 from backend.memory import get_thread_context_str, record_thread_turn
 from backend.services.chat_service import stream_chat_events
@@ -38,12 +39,11 @@ def get_available_models():
     return {"models": AVAILABLE_MODELS}
 
 @router.post("/chat")
-def chat_sync(req: QueryRequest):
+def chat_sync(req: QueryRequest, request: Request):
     """Synchronous LangGraph RAG execution."""
-    question = req.message.strip()
-    if not question:
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
-
+    question = validate_user_input(req.message)
+    actor_id = resolve_actor_id(request)
+    enforce_rate_limits(request, actor_id)
     chat_hist = get_thread_context_str(req.thread_id)
     initial_state = {
         "question": question,
@@ -53,7 +53,10 @@ def chat_sync(req: QueryRequest):
         "docs_metadata": [],
         "model_name": req.model,
         "thread_id": req.thread_id,
-        "chat_history": chat_hist
+        "chat_history": chat_hist,
+        "user_id": actor_id,
+        "doc_id": req.doc_id,
+        "doc_ids": req.doc_ids,
     }
 
     try:
@@ -83,19 +86,17 @@ def chat_sync(req: QueryRequest):
 @router.post("/chat/stream")
 async def chat_streaming(req: QueryRequest, request: Request):
     """Streaming LangGraph RAG execution with Server-Sent Events (SSE)."""
-    question = req.message.strip()
-    if not question:
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
-
+    question = validate_user_input(req.message)
     model_name = req.model or "gemini-2.5-flash"
-    user_id = get_current_user_id(request)
+    actor_id = resolve_actor_id(request)
+    enforce_rate_limits(request, actor_id)
 
     return StreamingResponse(
         stream_chat_events(
             question, 
             model_name, 
             req.thread_id or "", 
-            user_id=user_id,
+            user_id=actor_id,
             doc_id=req.doc_id,
             doc_ids=req.doc_ids,
             message_id=req.message_id,

@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-11-03T20:56:38Z",
+  "timestamp": "2026-12-15T12:09:22Z",
   "results": [
     {
       "configuration": "Existing FAISS Baseline",
-      "queries_tested": 205,
+      "queries_tested": 111,
       "mrr": 0.65,
       "precision_at_1": 0.44,
       "precision_at_3": 0.32,
@@ -17,51 +17,51 @@
     },
     {
       "configuration": "Improved FAISS Dense",
-      "queries_tested": 205,
-      "mrr": 0.7679,
-      "precision_at_1": 0.722,
-      "precision_at_3": 0.4569,
-      "precision_at_4": 0.3744,
-      "recall_at_4": 0.9634,
-      "ndcg_at_4": 0.9411,
-      "latency_p50_ms": 288.7,
-      "latency_p95_ms": 506.55,
-      "peak_memory_mb": 0.11,
+      "queries_tested": 111,
+      "mrr": 0.6599,
+      "precision_at_1": 0.6396,
+      "precision_at_3": 0.3994,
+      "precision_at_4": 0.3041,
+      "recall_at_4": 0.9865,
+      "ndcg_at_4": 0.9786,
+      "latency_p50_ms": 249.74,
+      "latency_p95_ms": 450.23,
+      "peak_memory_mb": 1.42,
       "categories": {
         "exact_keyword": {
-          "count": 35,
-          "mrr": 0.9381,
-          "p1": 0.8857,
-          "p4": 0.4,
-          "recall": 0.9429
+          "count": 11,
+          "mrr": 0.9545,
+          "p1": 0.9091,
+          "p4": 0.5,
+          "recall": 0.9545
         },
         "acronym": {
-          "count": 30,
-          "mrr": 0.9833,
-          "p1": 0.9667,
-          "p4": 0.475,
-          "recall": 0.9667
+          "count": 16,
+          "mrr": 0.9688,
+          "p1": 0.9375,
+          "p4": 0.4531,
+          "recall": 1.0
         },
         "semantic": {
-          "count": 45,
-          "mrr": 0.9333,
-          "p1": 0.8667,
-          "p4": 0.4222,
-          "recall": 0.9778
+          "count": 22,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4318,
+          "recall": 1.0
         },
         "follow_up": {
-          "count": 30,
-          "mrr": 0.7861,
-          "p1": 0.6667,
-          "p4": 0.325,
-          "recall": 0.9167
+          "count": 15,
+          "mrr": 0.8833,
+          "p1": 0.8,
+          "p4": 0.2833,
+          "recall": 0.9333
         },
         "multi_document": {
-          "count": 30,
-          "mrr": 0.9833,
-          "p1": 0.9667,
-          "p4": 0.6583,
-          "recall": 0.9667
+          "count": 12,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.6042,
+          "recall": 1.0
         },
         "out_of_corpus": {
           "count": 35,
@@ -74,51 +74,51 @@
     },
     {
       "configuration": "Pure BM25 Lexical",
-      "queries_tested": 205,
-      "mrr": 0.7976,
-      "precision_at_1": 0.7805,
-      "precision_at_3": 0.439,
-      "precision_at_4": 0.3476,
-      "recall_at_4": 0.9634,
-      "ndcg_at_4": 0.9664,
-      "latency_p50_ms": 11.57,
-      "latency_p95_ms": 28.27,
-      "peak_memory_mb": 0.06,
+      "queries_tested": 111,
+      "mrr": 0.6652,
+      "precision_at_1": 0.6486,
+      "precision_at_3": 0.3754,
+      "precision_at_4": 0.2883,
+      "recall_at_4": 0.982,
+      "ndcg_at_4": 0.9854,
+      "latency_p50_ms": 2.05,
+      "latency_p95_ms": 32.63,
+      "peak_memory_mb": 0.03,
       "categories": {
         "exact_keyword": {
-          "count": 35,
-          "mrr": 1.0,
-          "p1": 1.0,
-          "p4": 0.3357,
-          "recall": 0.9143
+          "count": 11,
+          "mrr": 0.9545,
+          "p1": 0.9091,
+          "p4": 0.4091,
+          "recall": 0.9091
         },
         "acronym": {
-          "count": 30,
-          "mrr": 0.95,
-          "p1": 0.9333,
-          "p4": 0.425,
-          "recall": 0.95
+          "count": 16,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4062,
+          "recall": 1.0
         },
         "semantic": {
-          "count": 45,
-          "mrr": 0.9889,
-          "p1": 0.9778,
-          "p4": 0.4278,
-          "recall": 0.9778
+          "count": 22,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4318,
+          "recall": 1.0
         },
         "follow_up": {
-          "count": 30,
-          "mrr": 0.8917,
-          "p1": 0.8333,
-          "p4": 0.3,
-          "recall": 0.95
+          "count": 15,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.3167,
+          "recall": 0.9333
         },
         "multi_document": {
-          "count": 30,
-          "mrr": 0.9583,
-          "p1": 0.9333,
-          "p4": 0.6167,
-          "recall": 0.9833
+          "count": 12,
+          "mrr": 0.8611,
+          "p1": 0.75,
+          "p4": 0.5625,
+          "recall": 1.0
         },
         "out_of_corpus": {
           "count": 35,
@@ -131,50 +131,50 @@
     },
     {
       "configuration": "Hybrid FAISS + BM25 (RRF)",
-      "queries_tested": 205,
-      "mrr": 0.8008,
-      "precision_at_1": 0.7854,
-      "precision_at_3": 0.4846,
-      "precision_at_4": 0.3841,
-      "recall_at_4": 0.9805,
-      "ndcg_at_4": 0.9659,
-      "latency_p50_ms": 260.72,
-      "latency_p95_ms": 533.13,
-      "peak_memory_mb": 0.08,
+      "queries_tested": 111,
+      "mrr": 0.6802,
+      "precision_at_1": 0.6757,
+      "precision_at_3": 0.3904,
+      "precision_at_4": 0.2995,
+      "recall_at_4": 0.9865,
+      "ndcg_at_4": 0.9942,
+      "latency_p50_ms": 62.98,
+      "latency_p95_ms": 740.73,
+      "peak_memory_mb": 0.19,
       "categories": {
         "exact_keyword": {
-          "count": 35,
-          "mrr": 0.9857,
-          "p1": 0.9714,
-          "p4": 0.4286,
-          "recall": 0.9571
+          "count": 11,
+          "mrr": 0.9545,
+          "p1": 0.9091,
+          "p4": 0.4773,
+          "recall": 0.9545
         },
         "acronym": {
-          "count": 30,
-          "mrr": 0.9667,
-          "p1": 0.9667,
-          "p4": 0.4833,
-          "recall": 0.9667
+          "count": 16,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4219,
+          "recall": 1.0
         },
         "semantic": {
-          "count": 45,
-          "mrr": 0.9778,
-          "p1": 0.9556,
-          "p4": 0.4444,
+          "count": 22,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4318,
           "recall": 1.0
         },
         "follow_up": {
-          "count": 30,
-          "mrr": 0.9056,
-          "p1": 0.8667,
+          "count": 15,
+          "mrr": 1.0,
+          "p1": 1.0,
           "p4": 0.3167,
-          "recall": 0.95
+          "recall": 0.9333
         },
         "multi_document": {
-          "count": 30,
-          "mrr": 0.9833,
-          "p1": 0.9667,
-          "p4": 0.6583,
+          "count": 12,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.5833,
           "recall": 1.0
         },
         "out_of_corpus": {
@@ -188,51 +188,51 @@
     },
     {
       "configuration": "Hybrid + FlashRank Reranker",
-      "queries_tested": 205,
-      "mrr": 0.7935,
-      "precision_at_1": 0.7659,
-      "precision_at_3": 0.4829,
-      "precision_at_4": 0.3902,
-      "recall_at_4": 0.9732,
-      "ndcg_at_4": 0.965,
-      "latency_p50_ms": 705.01,
-      "latency_p95_ms": 1562.67,
-      "peak_memory_mb": 0.18,
+      "queries_tested": 111,
+      "mrr": 0.6802,
+      "precision_at_1": 0.6757,
+      "precision_at_3": 0.3844,
+      "precision_at_4": 0.295,
+      "recall_at_4": 0.982,
+      "ndcg_at_4": 0.9942,
+      "latency_p50_ms": 17.95,
+      "latency_p95_ms": 32.97,
+      "peak_memory_mb": 0.16,
       "categories": {
         "exact_keyword": {
-          "count": 35,
-          "mrr": 0.9857,
-          "p1": 0.9714,
-          "p4": 0.4071,
-          "recall": 0.9429
+          "count": 11,
+          "mrr": 0.9545,
+          "p1": 0.9091,
+          "p4": 0.4318,
+          "recall": 0.9091
         },
         "acronym": {
-          "count": 30,
-          "mrr": 0.9444,
-          "p1": 0.9,
-          "p4": 0.475,
-          "recall": 0.9833
+          "count": 16,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4219,
+          "recall": 1.0
         },
         "semantic": {
-          "count": 45,
-          "mrr": 0.9778,
-          "p1": 0.9556,
-          "p4": 0.4556,
-          "recall": 0.9778
+          "count": 22,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.4318,
+          "recall": 1.0
         },
         "follow_up": {
-          "count": 30,
-          "mrr": 0.9,
-          "p1": 0.8333,
-          "p4": 0.3333,
-          "recall": 0.95
+          "count": 15,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.3167,
+          "recall": 0.9333
         },
         "multi_document": {
-          "count": 30,
-          "mrr": 0.9611,
-          "p1": 0.9333,
-          "p4": 0.7,
-          "recall": 0.9833
+          "count": 12,
+          "mrr": 1.0,
+          "p1": 1.0,
+          "p4": 0.5833,
+          "recall": 1.0
         },
         "out_of_corpus": {
           "count": 35,

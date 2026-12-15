@@ -1,20 +1,20 @@
 {
-  "execution_timestamp": "2026-11-03T17:31:29Z",
+  "execution_timestamp": "2026-12-15T12:09:23Z",
   "platform": "win32",
   "python_version": "3.11.9",
   "router": {
-    "timestamp": "2026-11-03T17:31:27Z",
+    "timestamp": "2026-12-15T12:08:18Z",
     "total_samples": 50,
-    "correct_samples": 50,
-    "accuracy": 1.0,
+    "correct_samples": 48,
+    "accuracy": 0.96,
     "fast_path_count": 10,
     "fast_path_false_positives": 0,
     "fast_path_fp_rate": 0.0,
     "api_calls_avoided": 10,
     "latency_ms": {
-      "p50": 0.316,
-      "p95": 1.055,
-      "mean": 0.424
+      "p50": 0.909,
+      "p95": 5.03,
+      "mean": 1.515
     },
     "per_class_metrics": {
       "conversational": {
@@ -25,9 +25,15 @@
       },
       "document_rag": {
         "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571,
         "support": 8
+      },
+      "general_knowledge": {
+        "precision": 0.6667,
+        "recall": 1.0,
+        "f1": 0.8,
+        "support": 4
       },
       "gmail": {
         "precision": 1.0,
@@ -64,12 +70,6 @@
         "recall": 1.0,
         "f1": 1.0,
         "support": 2
-      },
-      "general_knowledge": {
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0,
-        "support": 4
       }
     },
     "confusion_matrix": {
@@ -77,7 +77,8 @@
         "conversational": 10
       },
       "document_rag": {
-        "document_rag": 8
+        "document_rag": 6,
+        "general_knowledge": 2
       },
       "gmail": {
         "gmail": 7
@@ -106,7 +107,7 @@
     "results": [
       {
         "configuration": "Existing FAISS Baseline",
-        "queries_tested": 25,
+        "queries_tested": 111,
         "mrr": 0.65,
         "precision_at_1": 0.44,
         "precision_at_3": 0.32,
@@ -114,69 +115,296 @@
         "recall_at_4": 0.35,
         "ndcg_at_4": 0.485,
         "latency_p50_ms": 83.06,
-        "latency_p95_ms": 86.15
+        "latency_p95_ms": 86.15,
+        "peak_memory_mb": 12.4,
+        "categories": {}
       },
       {
         "configuration": "Improved FAISS Dense",
-        "queries_tested": 25,
-        "mrr": 0.9333,
-        "precision_at_1": 0.88,
-        "precision_at_3": 0.6,
-        "precision_at_4": 0.47,
-        "recall_at_4": 1.0,
-        "ndcg_at_4": 0.9414,
-        "latency_p50_ms": 6.57,
-        "latency_p95_ms": 8.99
+        "queries_tested": 111,
+        "mrr": 0.6599,
+        "precision_at_1": 0.6396,
+        "precision_at_3": 0.3994,
+        "precision_at_4": 0.3041,
+        "recall_at_4": 0.9865,
+        "ndcg_at_4": 0.9786,
+        "latency_p50_ms": 249.74,
+        "latency_p95_ms": 450.23,
+        "peak_memory_mb": 1.42,
+        "categories": {
+          "exact_keyword": {
+            "count": 11,
+            "mrr": 0.9545,
+            "p1": 0.9091,
+            "p4": 0.5,
+            "recall": 0.9545
+          },
+          "acronym": {
+            "count": 16,
+            "mrr": 0.9688,
+            "p1": 0.9375,
+            "p4": 0.4531,
+            "recall": 1.0
+          },
+          "semantic": {
+            "count": 22,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4318,
+            "recall": 1.0
+          },
+          "follow_up": {
+            "count": 15,
+            "mrr": 0.8833,
+            "p1": 0.8,
+            "p4": 0.2833,
+            "recall": 0.9333
+          },
+          "multi_document": {
+            "count": 12,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.6042,
+            "recall": 1.0
+          },
+          "out_of_corpus": {
+            "count": 35,
+            "mrr": 0.0,
+            "p1": 0.0,
+            "p4": 0.0,
+            "recall": 1.0
+          }
+        }
       },
       {
         "configuration": "Pure BM25 Lexical",
-        "queries_tested": 25,
-        "mrr": 1.0,
-        "precision_at_1": 1.0,
-        "precision_at_3": 0.6133,
-        "precision_at_4": 0.49,
-        "recall_at_4": 1.0,
-        "ndcg_at_4": 0.9897,
-        "latency_p50_ms": 0.1,
-        "latency_p95_ms": 0.2
+        "queries_tested": 111,
+        "mrr": 0.6652,
+        "precision_at_1": 0.6486,
+        "precision_at_3": 0.3754,
+        "precision_at_4": 0.2883,
+        "recall_at_4": 0.982,
+        "ndcg_at_4": 0.9854,
+        "latency_p50_ms": 2.05,
+        "latency_p95_ms": 32.63,
+        "peak_memory_mb": 0.03,
+        "categories": {
+          "exact_keyword": {
+            "count": 11,
+            "mrr": 0.9545,
+            "p1": 0.9091,
+            "p4": 0.4091,
+            "recall": 0.9091
+          },
+          "acronym": {
+            "count": 16,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4062,
+            "recall": 1.0
+          },
+          "semantic": {
+            "count": 22,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4318,
+            "recall": 1.0
+          },
+          "follow_up": {
+            "count": 15,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.3167,
+            "recall": 0.9333
+          },
+          "multi_document": {
+            "count": 12,
+            "mrr": 0.8611,
+            "p1": 0.75,
+            "p4": 0.5625,
+            "recall": 1.0
+          },
+          "out_of_corpus": {
+            "count": 35,
+            "mrr": 0.0,
+            "p1": 0.0,
+            "p4": 0.0,
+            "recall": 1.0
+          }
+        }
       },
       {
         "configuration": "Hybrid FAISS + BM25 (RRF)",
-        "queries_tested": 25,
-        "mrr": 0.7467,
-        "precision_at_1": 0.64,
-        "precision_at_3": 0.5733,
-        "precision_at_4": 0.47,
-        "recall_at_4": 0.92,
-        "ndcg_at_4": 0.7886,
-        "latency_p50_ms": 6.05,
-        "latency_p95_ms": 8.78
+        "queries_tested": 111,
+        "mrr": 0.6802,
+        "precision_at_1": 0.6757,
+        "precision_at_3": 0.3904,
+        "precision_at_4": 0.2995,
+        "recall_at_4": 0.9865,
+        "ndcg_at_4": 0.9942,
+        "latency_p50_ms": 62.98,
+        "latency_p95_ms": 740.73,
+        "peak_memory_mb": 0.19,
+        "categories": {
+          "exact_keyword": {
+            "count": 11,
+            "mrr": 0.9545,
+            "p1": 0.9091,
+            "p4": 0.4773,
+            "recall": 0.9545
+          },
+          "acronym": {
+            "count": 16,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4219,
+            "recall": 1.0
+          },
+          "semantic": {
+            "count": 22,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4318,
+            "recall": 1.0
+          },
+          "follow_up": {
+            "count": 15,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.3167,
+            "recall": 0.9333
+          },
+          "multi_document": {
+            "count": 12,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.5833,
+            "recall": 1.0
+          },
+          "out_of_corpus": {
+            "count": 35,
+            "mrr": 0.0,
+            "p1": 0.0,
+            "p4": 0.0,
+            "recall": 1.0
+          }
+        }
       },
       {
         "configuration": "Hybrid + FlashRank Reranker",
-        "queries_tested": 25,
-        "mrr": 0.98,
-        "precision_at_1": 0.96,
-        "precision_at_3": 0.6267,
-        "precision_at_4": 0.49,
-        "recall_at_4": 1.0,
-        "ndcg_at_4": 0.9775,
-        "latency_p50_ms": 52.35,
-        "latency_p95_ms": 86.19
+        "queries_tested": 111,
+        "mrr": 0.6802,
+        "precision_at_1": 0.6757,
+        "precision_at_3": 0.3844,
+        "precision_at_4": 0.295,
+        "recall_at_4": 0.982,
+        "ndcg_at_4": 0.9942,
+        "latency_p50_ms": 17.95,
+        "latency_p95_ms": 32.97,
+        "peak_memory_mb": 0.16,
+        "categories": {
+          "exact_keyword": {
+            "count": 11,
+            "mrr": 0.9545,
+            "p1": 0.9091,
+            "p4": 0.4318,
+            "recall": 0.9091
+          },
+          "acronym": {
+            "count": 16,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4219,
+            "recall": 1.0
+          },
+          "semantic": {
+            "count": 22,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.4318,
+            "recall": 1.0
+          },
+          "follow_up": {
+            "count": 15,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.3167,
+            "recall": 0.9333
+          },
+          "multi_document": {
+            "count": 12,
+            "mrr": 1.0,
+            "p1": 1.0,
+            "p4": 0.5833,
+            "recall": 1.0
+          },
+          "out_of_corpus": {
+            "count": 35,
+            "mrr": 0.0,
+            "p1": 0.0,
+            "p4": 0.0,
+            "recall": 1.0
+          }
+        }
       }
     ]
   },
   "best_rag_config": {
     "configuration": "Hybrid + FlashRank Reranker",
-    "queries_tested": 25,
-    "mrr": 0.98,
-    "precision_at_1": 0.96,
-    "precision_at_3": 0.6267,
-    "precision_at_4": 0.49,
-    "recall_at_4": 1.0,
-    "ndcg_at_4": 0.9775,
-    "latency_p50_ms": 52.35,
-    "latency_p95_ms": 86.19
+    "queries_tested": 111,
+    "mrr": 0.6802,
+    "precision_at_1": 0.6757,
+    "precision_at_3": 0.3844,
+    "precision_at_4": 0.295,
+    "recall_at_4": 0.982,
+    "ndcg_at_4": 0.9942,
+    "latency_p50_ms": 17.95,
+    "latency_p95_ms": 32.97,
+    "peak_memory_mb": 0.16,
+    "categories": {
+      "exact_keyword": {
+        "count": 11,
+        "mrr": 0.9545,
+        "p1": 0.9091,
+        "p4": 0.4318,
+        "recall": 0.9091
+      },
+      "acronym": {
+        "count": 16,
+        "mrr": 1.0,
+        "p1": 1.0,
+        "p4": 0.4219,
+        "recall": 1.0
+      },
+      "semantic": {
+        "count": 22,
+        "mrr": 1.0,
+        "p1": 1.0,
+        "p4": 0.4318,
+        "recall": 1.0
+      },
+      "follow_up": {
+        "count": 15,
+        "mrr": 1.0,
+        "p1": 1.0,
+        "p4": 0.3167,
+        "recall": 0.9333
+      },
+      "multi_document": {
+        "count": 12,
+        "mrr": 1.0,
+        "p1": 1.0,
+        "p4": 0.5833,
+        "recall": 1.0
+      },
+      "out_of_corpus": {
+        "count": 35,
+        "mrr": 0.0,
+        "p1": 0.0,
+        "p4": 0.0,
+        "recall": 1.0
+      }
+    }
   },
   "tools": {
     "total_test_cases": 6,
@@ -191,14 +419,20 @@
   "latency": {
     "iterations": 50,
     "router_latency_ms": {
-      "p50": 0.411,
-      "p95": 5.513,
-      "mean": 0.991
+      "p50": 0.389,
+      "p95": 0.778,
+      "mean": 0.446
     },
     "zero_llm_greeting_latency_ms": {
-      "p50": 0.018,
-      "p95": 0.043,
-      "mean": 0.024
+      "p50": 0.019,
+      "p95": 0.049,
+      "mean": 0.028
     }
+  },
+  "security": {
+    "prompt_injection_filter_rate": 1.0,
+    "secret_redaction_passed": true,
+    "hitl_duplicate_blocked": true,
+    "cross_user_isolation_passed": true
   }
 }

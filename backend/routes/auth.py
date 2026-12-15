@@ -23,7 +23,8 @@ from backend.services.database import (
     authenticate_user,
     sanitize_user_dict
 )
-from backend.utils.auth import get_current_user_id
+from backend.utils.auth import get_current_user_id, resolve_actor_id
+from backend.utils.guardrails import enforce_rate_limits
 
 router = APIRouter(prefix="/api/auth", tags=["Google OAuth & Session Auth"])
 
@@ -198,6 +199,7 @@ def register_account(req: RegisterRequest, request: Request):
 @router.post("/login")
 def login_account(req: LoginRequest, request: Request):
     """Authenticates user with email and password, establishing session."""
+    enforce_rate_limits(request, resolve_actor_id(request))
     user = authenticate_user(req.email, req.password)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
@@ -392,16 +394,6 @@ def oauth_callback(
 def status(request: Request):
     """Returns the connection status and email for the active session user."""
     user_id = get_current_user_id(request)
-    if user_id:
-        user = get_user_by_id(user_id)
-        if user:
-            return {
-                "connected": True,
-                "email": user["email"],
-                "expires_at": user.get("token_expires_at")
-            }
-            
-    # Fallback to connection status
     return get_connection_status(user_id)
 
 @router.get("/logout")

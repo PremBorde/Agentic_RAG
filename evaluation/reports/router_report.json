@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-11-03T17:31:27Z",
+  "timestamp": "2026-12-15T12:08:18Z",
   "total_samples": 50,
-  "correct_samples": 50,
-  "accuracy": 1.0,
+  "correct_samples": 48,
+  "accuracy": 0.96,
   "fast_path_count": 10,
   "fast_path_false_positives": 0,
   "fast_path_fp_rate": 0.0,
   "api_calls_avoided": 10,
   "latency_ms": {
-    "p50": 0.316,
-    "p95": 1.055,
-    "mean": 0.424
+    "p50": 0.909,
+    "p95": 5.03,
+    "mean": 1.515
   },
   "per_class_metrics": {
     "conversational": {
@@ -21,9 +21,15 @@
     },
     "document_rag": {
       "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
+      "recall": 0.75,
+      "f1": 0.8571,
       "support": 8
+    },
+    "general_knowledge": {
+      "precision": 0.6667,
+      "recall": 1.0,
+      "f1": 0.8,
+      "support": 4
     },
     "gmail": {
       "precision": 1.0,
@@ -60,12 +66,6 @@
       "recall": 1.0,
       "f1": 1.0,
       "support": 2
-    },
-    "general_knowledge": {
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
-      "support": 4
     }
   },
   "confusion_matrix": {
@@ -73,7 +73,8 @@
       "conversational": 10
     },
     "document_rag": {
-      "document_rag": 8
+      "document_rag": 6,
+      "general_knowledge": 2
     },
     "gmail": {
       "gmail": 7

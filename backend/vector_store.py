@@ -47,6 +47,8 @@ def save_vector_store_to_disk() -> bool:
         # 2. Save document metadata registry
         with open(REGISTRY_FILE, "w", encoding="utf-8") as f:
             json.dump(indexed_documents, f, indent=2, ensure_ascii=False)
+        from backend.utils.cache import bump_corpus_version
+        bump_corpus_version()
         logger.info(f"Vector store persisted to {VECTOR_STORE_DIR} ({len(indexed_documents)} documents).")
         return True
     except Exception as e:
@@ -67,7 +69,7 @@ def rebuild_vector_store_from_registry(loaded_docs: List[Dict[str, Any]]) -> Tup
         doc_type = doc.get("document_type", "file")
         content_hash = doc.get("content_hash", "")
         sections = [{"heading": title, "text": content, "page_number": 1}]
-        chunks = chunk_document_sections(sections, doc_id, title, doc_type, content_hash, chunk_size=500, chunk_overlap=75)
+        chunks = chunk_document_sections(sections, doc_id, title, doc_type, content_hash, chunk_size=500, chunk_overlap=75, user_id=doc.get("user_id"))
         if chunks:
             texts = [c["text"] for c in chunks]
             metadatas = [c["metadata"] for c in chunks]
@@ -159,6 +161,8 @@ def clear_vector_store():
     vector_store = create_empty_vector_store()
     retriever = vector_store.as_retriever(search_type="similarity", search_kwargs={"k": 4})
     indexed_documents.clear()
+    from backend.utils.cache import bump_corpus_version
+    bump_corpus_version()
 
     try:
         if os.path.exists(FAISS_INDEX_DIR):
@@ -217,6 +221,8 @@ def delete_document(doc_id: str) -> bool:
 
     remaining = [d for d in indexed_documents if d not in targets]
     indexed_documents.clear()
+    from backend.utils.cache import bump_corpus_version
+    bump_corpus_version()
     indexed_documents.extend(remaining)
 
     # Reconstruct vector store from remaining documents
@@ -233,7 +239,8 @@ def delete_document(doc_id: str) -> bool:
                 document_type=doc.get("document_type", "file"),
                 content_hash=doc.get("content_hash", ""),
                 chunk_size=500,
-                chunk_overlap=75
+                chunk_overlap=75,
+                user_id=doc.get("user_id")
             )
             if chunks:
                 new_vs.add_texts(
@@ -247,10 +254,12 @@ def delete_document(doc_id: str) -> bool:
 
     return True
 
-def find_duplicate_document(content: str, title: str) -> Optional[Dict[str, Any]]:
-    """Checks if a document with identical content hash or exact title already exists."""
+def find_duplicate_document(content: str, title: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Checks if a document with identical content hash or exact title already exists for the user."""
     content_hash = compute_content_hash(content)
     for doc in indexed_documents:
+        if user_id is not None and doc.get("user_id") != user_id:
+            continue
         if doc.get("content_hash") == content_hash:
             return doc
         if doc.get("title", "").strip().lower() == title.strip().lower() and abs(len(doc.get("full_content", "")) - len(content)) < 5:

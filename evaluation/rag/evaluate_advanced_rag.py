@@ -173,37 +173,96 @@ def evaluate_retriever_config(
         "categories": cat_summary
     }
 
+def _build_isolated_sample_retriever():
+    """
+    Builds a completely isolated in-memory FAISS + BM25 + FlashRank retriever
+    from data/sample_documents/cs_core_fundamentals.md without touching data/vector_store/.
+    """
+    import faiss
+    from langchain_community.vectorstores import FAISS
+    from langchain_community.docstore.in_memory import InMemoryDocstore
+    from rank_bm25 import BM25Okapi
+    from backend.embeddings import embeddings
+    from backend.services.parsers import parse_plain_or_markdown
+    from backend.services.chunking import chunk_document_sections
+    from backend.services.hybrid_retriever import HybridRetriever, tokenize_for_bm25
+
+    sample_md = os.path.join(os.path.dirname(__file__), "..", "..", "data", "sample_documents", "cs_core_fundamentals.md")
+    with open(sample_md, "rb") as f:
+        sections = parse_plain_or_markdown(f.read())
+
+    chunks = chunk_document_sections(
+        sections=sections,
+        document_id="eval-cs-core",
+        document_name="Computer Science Fundamentals & Core Engineering",
+        document_type="md",
+        chunk_size=500,
+        chunk_overlap=75,
+        user_id="eval_isolated",
+    )
+
+    iso_vs = FAISS(
+        embedding_function=embeddings,
+        index=faiss.IndexFlatL2(384),
+        docstore=InMemoryDocstore(),
+        index_to_docstore_id={},
+    )
+    iso_vs.add_texts([c["text"] for c in chunks], metadatas=[c["metadata"] for c in chunks])
+
+    class _IsolatedHybrid(HybridRetriever):
+        def load_bm25_corpus(self) -> None:
+            self.corpus_chunks = list(chunks)
+            tokenized = [tokenize_for_bm25(c["text"]) for c in self.corpus_chunks]
+            self.bm25_index = BM25Okapi(tokenized) if tokenized else None
+
+        def save_bm25_corpus(self) -> None:
+            pass
+
+        def retrieve_dense(self, query: str, top_k: int = 8):
+            k_val = min(top_k, len(iso_vs.index_to_docstore_id))
+            return iso_vs.similarity_search_with_score(query, k=k_val) if k_val > 0 else []
+
+    return _IsolatedHybrid()
+
+
 def run_all_benchmarks(dataset_path: str = DATASET_200_PATH) -> Dict[str, Any]:
     with open(dataset_path, "r", encoding="utf-8") as f:
-        dataset = json.load(f)
+        raw_dataset = json.load(f)
+
+    # Filter out queries referencing external private PDF not present in repo
+    dataset = [
+        item for item in raw_dataset
+        if "LP-III practical detail list.pdf" not in item.get("relevant_doc_names", [])
+    ]
+    iso_retriever = _build_isolated_sample_retriever()
 
     print("=" * 70)
-    print("  ADVANCED RAG RETRIEVAL ENGINE BENCHMARK SUITE")
-    print(f"  Dataset: {len(dataset)} Diverse Labelled Queries across 6 Categories")
+    print("  ADVANCED RAG RETRIEVAL ENGINE BENCHMARK SUITE (ISOLATED CORPUS)")
+    print(f"  Dataset: {len(dataset)} Verifiable Queries (of {len(raw_dataset)}; LP-III PDF omitted)")
     print("=" * 70)
 
     # 1. Improved FAISS Dense (clean query)
     def fn_faiss_dense(q):
         clean_q = clean_query_text(q)
-        return [doc for doc, _ in hybrid_retriever.retrieve_dense(clean_q, top_k=4)]
+        return [doc for doc, _ in iso_retriever.retrieve_dense(clean_q, top_k=4)]
 
     # 2. Pure BM25 Lexical
     def fn_pure_bm25(q):
         clean_q = clean_query_text(q)
         from langchain_core.documents import Document
-        return [Document(page_content=c["text"], metadata=c.get("metadata", {})) for c, _ in hybrid_retriever.retrieve_bm25(clean_q, top_k=4)]
+        return [Document(page_content=c["text"], metadata=c.get("metadata", {})) for c, _ in iso_retriever.retrieve_bm25(clean_q, top_k=4)]
 
     # 3. Hybrid FAISS + BM25 (RRF)
     def fn_hybrid_rrf(q):
         clean_q = clean_query_text(q)
-        hybrid_retriever.enable_rerank = False
-        return hybrid_retriever.hybrid_search(clean_q, k=4)
+        iso_retriever.enable_rerank = False
+        return iso_retriever.hybrid_search(clean_q, k=4)
 
     # 4. Hybrid + FlashRank Reranker
     def fn_hybrid_reranker(q):
         clean_q = clean_query_text(q)
-        hybrid_retriever.enable_rerank = True
-        return hybrid_retriever.hybrid_search(clean_q, k=4)
+        iso_retriever.enable_rerank = True
+        return iso_retriever.hybrid_search(clean_q, k=4)
 
     results = []
 

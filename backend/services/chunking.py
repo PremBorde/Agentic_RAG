@@ -26,7 +26,8 @@ def chunk_document_sections(
     document_type: str = "pdf",
     content_hash: str = "",
     chunk_size: int = 500,
-    chunk_overlap: int = 75
+    chunk_overlap: int = 75,
+    user_id: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """
     Transforms structured document sections into heading-aware, sentence-aligned chunks.
@@ -73,7 +74,8 @@ def chunk_document_sections(
                         "section_heading": heading,
                         "source": document_name,
                         "source_location": f"Page {page_num}" if page_num else (heading or "Document"),
-                        "content_hash": chunk_hash
+                        "content_hash": chunk_hash,
+                        "user_id": user_id
                     }
                 })
                 chunk_counter += 1
@@ -111,7 +113,8 @@ def chunk_document_sections(
                     "section_heading": heading,
                     "source": document_name,
                     "source_location": f"Page {page_num}" if page_num else (heading or "Document"),
-                    "content_hash": chunk_hash
+                    "content_hash": chunk_hash,
+                    "user_id": user_id
                 }
             })
             chunk_counter += 1

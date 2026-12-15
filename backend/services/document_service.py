@@ -91,7 +91,7 @@ async def process_uploaded_file(file: UploadFile, user_id: Optional[str] = None)
     content_hash = compute_content_hash(full_content)
 
     # 2. Deduplication check
-    existing_doc = find_duplicate_document(full_content, filename)
+    existing_doc = find_duplicate_document(full_content, filename, user_id=user_id)
     if existing_doc:
         return {
             "message": f"'{filename}' is already indexed in the Knowledge Base.",
@@ -110,7 +110,8 @@ async def process_uploaded_file(file: UploadFile, user_id: Optional[str] = None)
         document_type=doc_type,
         content_hash=content_hash,
         chunk_size=500,
-        chunk_overlap=75
+        chunk_overlap=75,
+        user_id=user_id
     )
 
     if not chunks:
@@ -167,7 +168,7 @@ def process_custom_text(title: str, content: str, user_id: Optional[str] = None)
         raise HTTPException(status_code=400, detail="Notes content cannot be empty.")
 
     # Deduplication check
-    existing_doc = find_duplicate_document(clean_content, clean_title)
+    existing_doc = find_duplicate_document(clean_content, clean_title, user_id=user_id)
     if existing_doc:
         return {
             "message": f"Notes titled '{clean_title}' are already indexed in the Knowledge Base.",
@@ -186,7 +187,8 @@ def process_custom_text(title: str, content: str, user_id: Optional[str] = None)
         document_type="custom_text",
         content_hash=content_hash,
         chunk_size=500,
-        chunk_overlap=75
+        chunk_overlap=75,
+        user_id=user_id
     )
 
     if not chunks:
@@ -251,7 +253,7 @@ def process_youtube_url(url: str, custom_title: str = "", user_id: Optional[str]
 
     title = custom_title.strip() if custom_title else f"YouTube Video ({video_id})"
 
-    existing_doc = find_duplicate_document(clean_transcript, title)
+    existing_doc = find_duplicate_document(clean_transcript, title, user_id=user_id)
     if existing_doc:
         return {
             "message": f"Transcript for '{title}' is already indexed in the Knowledge Base.",
@@ -270,7 +272,8 @@ def process_youtube_url(url: str, custom_title: str = "", user_id: Optional[str]
         document_type="youtube",
         content_hash=content_hash,
         chunk_size=500,
-        chunk_overlap=75
+        chunk_overlap=75,
+        user_id=user_id
     )
 
     if not chunks:

@@ -107,6 +107,16 @@ def exchange_code_for_user(code: str, redirect_uri: Optional[str] = None, code_v
             flow.code_verifier = code_verifier
         flow.fetch_token(code=code, code_verifier=code_verifier)
         creds = flow.credentials
+
+        # Verify Gmail read scope was actually granted (granular consent can omit it)
+        raw_scopes = getattr(creds, "scopes", None)
+        scopes_list = raw_scopes.split() if isinstance(raw_scopes, str) else (raw_scopes or [])
+        granted_scopes = set(scopes_list)
+        if granted_scopes and "https://www.googleapis.com/auth/gmail.readonly" not in granted_scopes:
+            return {
+                "success": False,
+                "error": "Gmail read permission was not granted. Please disconnect, sign in again, and check all Gmail & Calendar permission boxes."
+            }
         
         # Get user email
         oauth2_service = build("oauth2", "v2", credentials=creds)
@@ -259,15 +269,7 @@ def get_connection_status(user_id: Optional[str] = None) -> Dict[str, Any]:
             }
         return {"connected": False, "email": None, "expires_at": None}
     
-    # If no active session, do not falsely report connection
-    if os.path.exists(TOKEN_FILE):
-        return {"connected": True, "email": "Connected", "expires_at": None}
-    return {"connected": False, "email": None, "expires_at": None}
-
-    # Legacy token file check
-    if os.path.exists(TOKEN_FILE):
-        return {"connected": True, "email": "Connected", "expires_at": None}
-
+    # If no active session, never report connected
     return {"connected": False, "email": None, "expires_at": None}
 
 def disconnect_google(user_id: Optional[str] = None) -> bool:
@@ -293,32 +295,106 @@ def disconnect_google(user_id: Optional[str] = None) -> bool:
 # GMAIL TOOLS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _not_connected_response(user_id: Optional[str] = None) -> Dict[str, Any]:
+    """Distinguishes an expired/revoked Google session from a never-connected account."""
+    if user_id:
+        user = get_user_by_id(user_id)
+        if user and user.get("google_refresh_token") and not user.get("google_access_token"):
+            return {
+                "status": "token_expired",
+                "message": (
+                    "🔒 **Google Session Expired**\n\n"
+                    "Your Google Workspace authorization expired or was revoked. "
+                    "Please reconnect your Google account using **Connect Google** above."
+                )
+            }
+    return {
+        "status": "not_connected",
+        "message": "Google account not connected. Please click Sign in with Google to search emails."
+    }
+
+def _extract_email_body(payload: Dict[str, Any]) -> str:
+    """Recursively extracts text/plain (or stripped text/html fallback) from a Gmail MIME payload."""
+    if not payload:
+        return ""
+    mime_type = payload.get("mimeType", "")
+    body_data = payload.get("body", {}).get("data", "")
+
+    if mime_type == "text/plain" and body_data:
+        return base64.urlsafe_b64decode(body_data).decode("utf-8", errors="ignore")
+
+    html_fallback = ""
+    for part in payload.get("parts") or []:
+        part_mime = part.get("mimeType", "")
+        if part_mime == "text/plain" or part_mime.startswith("multipart/"):
+            text = _extract_email_body(part)
+            if text:
+                return text
+        elif part_mime == "text/html" and not html_fallback:
+            html_fallback = _extract_email_body(part)
+
+    if mime_type == "text/html" and body_data:
+        raw_html = base64.urlsafe_b64decode(body_data).decode("utf-8", errors="ignore")
+        cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_html, flags=re.DOTALL | re.IGNORECASE)
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", cleaned)).strip()
+
+    return html_fallback
+
+def _parse_email_meta(msg_id: str, msg_data: Dict[str, Any]) -> Dict[str, Any]:
+    headers = {h["name"]: h["value"] for h in msg_data.get("payload", {}).get("headers", [])}
+    return {
+        "id": msg_id,
+        "thread_id": msg_data.get("threadId"),
+        "sender": headers.get("From", "Unknown"),
+        "subject": headers.get("Subject", "(No Subject)"),
+        "date": headers.get("Date", ""),
+        "snippet": msg_data.get("snippet", "")
+    }
+
+
 def search_emails(query: str = "", max_results: int = 5, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """Searches emails using Gmail search syntax (e.g., 'is:unread', 'from:professor', 'internship')."""
     service = get_gmail_service(user_id)
     if not service:
-        return [{
-            "status": "not_connected",
-            "message": "Google account not connected. Please click Sign in with Google to search emails."
-        }]
+        return [_not_connected_response(user_id)]
     
     try:
         results = execute_with_backoff(service.users().messages().list(userId="me", q=query, maxResults=max_results))
         messages = results.get("messages", [])
-        
+        if not messages:
+            return []
+
+        if hasattr(service, "new_batch_http_request"):
+            emails_by_id: Dict[str, Dict[str, Any]] = {}
+            batch_errors: List[Exception] = []
+
+            def _on_msg(request_id, response, exception):
+                if exception:
+                    batch_errors.append(exception)
+                    return
+                if not response:
+                    return
+                emails_by_id[request_id] = _parse_email_meta(request_id, response)
+
+            batch = service.new_batch_http_request(callback=_on_msg)
+            for msg in messages:
+                batch.add(
+                    service.users().messages().get(
+                        userId="me", id=msg["id"], format="metadata",
+                        metadataHeaders=["From", "Subject", "Date"]
+                    ),
+                    request_id=msg["id"]
+                )
+            execute_with_backoff(batch)
+            if not emails_by_id and batch_errors:
+                return [{"status": "error", "message": format_friendly_error(batch_errors[0])}]
+            return [emails_by_id[m["id"]] for m in messages if m["id"] in emails_by_id]
+
         emails = []
         for msg in messages:
             msg_data = execute_with_backoff(service.users().messages().get(userId="me", id=msg["id"], format="metadata",
                                                      metadataHeaders=["From", "Subject", "Date"]))
-            headers = {h["name"]: h["value"] for h in msg_data.get("payload", {}).get("headers", [])}
-            emails.append({
-                "id": msg["id"],
-                "thread_id": msg.get("threadId"),
-                "sender": headers.get("From", "Unknown"),
-                "subject": headers.get("Subject", "(No Subject)"),
-                "date": headers.get("Date", ""),
-                "snippet": msg_data.get("snippet", "")
-            })
+            emails.append(_parse_email_meta(msg["id"], msg_data))
         return emails
     except Exception as e:
         return [{"status": "error", "message": format_friendly_error(e)}]
@@ -327,27 +403,13 @@ def read_email(message_id: str, user_id: Optional[str] = None) -> Dict[str, Any]
     """Retrieves full email content including headers and cleaned body text."""
     service = get_gmail_service(user_id)
     if not service:
-        return {"status": "not_connected", "message": "Google account not connected."}
+        return _not_connected_response(user_id)
     
     try:
         msg = execute_with_backoff(service.users().messages().get(userId="me", id=message_id, format="full"))
         
         headers = {h["name"]: h["value"] for h in msg.get("payload", {}).get("headers", [])}
-        
-        body_text = ""
-        payload = msg.get("payload", {})
-        if "parts" in payload:
-            for part in payload["parts"]:
-                if part.get("mimeType") == "text/plain":
-                    data = part.get("body", {}).get("data", "")
-                    if data:
-                        body_text = base64.urlsafe_b64decode(data).decode("utf-8", errors="ignore")
-                        break
-        elif "body" in payload and payload["body"].get("data"):
-            body_text = base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8", errors="ignore")
-            
-        if not body_text:
-            body_text = msg.get("snippet", "")
+        body_text = _extract_email_body(msg.get("payload", {})) or msg.get("snippet", "")
             
         return {
             "id": message_id,

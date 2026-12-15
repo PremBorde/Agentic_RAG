@@ -180,6 +180,25 @@ class HybridRetriever:
         scored_chunks.sort(key=lambda x: x[1], reverse=True)
         return scored_chunks[:top_k]
 
+    def _should_conditionally_rerank(
+        self,
+        query: str,
+        top_candidates: List[Document],
+        doc_ids: Optional[List[str]] = None
+    ) -> bool:
+        if len(top_candidates) <= 1:
+            return False
+        if self.enable_rerank:
+            return True
+        if os.getenv("ENABLE_CONDITIONAL_RERANK", "true").lower() != "true":
+            return False
+        # Trigger rerank for multi-doc / comparative queries or closely ranked RRF scores
+        if doc_ids or determine_retrieval_k(query) > 4:
+            return True
+        s0 = float((top_candidates[0].metadata or {}).get("rrf_score", 0.0))
+        s1 = float((top_candidates[1].metadata or {}).get("rrf_score", 0.0))
+        return abs(s0 - s1) < 0.0025
+
     def hybrid_search(
         self,
         query: str,
@@ -187,17 +206,49 @@ class HybridRetriever:
         dense_k: int = 12,
         bm25_k: int = 12,
         doc_filter: Optional[str] = None,
-        doc_ids: Optional[List[str]] = None
+        doc_ids: Optional[List[str]] = None,
+        user_id: Optional[str] = None
     ) -> List[Document]:
         """
         Executes hybrid search combining FAISS dense and BM25 lexical rankings
-        via Reciprocal Rank Fusion (RRF), multi-field metadata filtering, near-duplicate
-        suppression, and optional lightweight reranking.
+        via Reciprocal Rank Fusion (RRF), strict user/guest tenant isolation,
+        multi-field metadata filtering, near-duplicate suppression, and conditional reranking.
         """
+        from backend.utils.cache import get_corpus_version, retrieval_cache
+        cache_key = (
+            user_id,
+            query.strip().lower(),
+            k,
+            doc_filter,
+            tuple(doc_ids or ()),
+            bool(self.enable_rerank),
+            get_corpus_version(),
+        )
+        cached_docs = retrieval_cache.get(cache_key)
+        if cached_docs is not None:
+            return cached_docs
+
+        import backend.vector_store as vs_module
+        vs = vs_module.vector_store
+        total_vs = len(vs.index_to_docstore_id) if vs else 0
+        eff_dense_k = max(dense_k * 3, total_vs) if user_id else dense_k
+        eff_bm25_k = max(bm25_k * 3, len(self.corpus_chunks)) if user_id else bm25_k
+
         # 1. Fetch dense candidates
-        dense_results = self.retrieve_dense(query, top_k=dense_k)
+        dense_results = self.retrieve_dense(query, top_k=eff_dense_k)
         # 2. Fetch BM25 candidates
-        bm25_results = self.retrieve_bm25(query, top_k=bm25_k)
+        bm25_results = self.retrieve_bm25(query, top_k=eff_bm25_k)
+
+        # Enforce strict tenant isolation before fusion when user_id is specified
+        if user_id is not None:
+            dense_results = [
+                (doc, score) for doc, score in dense_results
+                if (doc.metadata or {}).get("user_id") == user_id
+            ]
+            bm25_results = [
+                (chunk_dict, score) for chunk_dict, score in bm25_results
+                if (chunk_dict.get("metadata") or {}).get("user_id") == user_id
+            ]
 
         # 3. Reciprocal Rank Fusion
         fusion_map: Dict[str, Dict[str, Any]] = {}
@@ -287,8 +338,8 @@ class HybridRetriever:
 
         top_candidates = deduped_candidates[:max(k * 2, 8)]
 
-        # 7. Optional FlashRank reranking
-        if self.enable_rerank and len(top_candidates) > 1:
+        # 7. Conditional FlashRank reranking
+        if self._should_conditionally_rerank(query, top_candidates, doc_ids=doc_ids):
             ranker = self.get_ranker()
             if ranker:
                 try:
@@ -307,11 +358,15 @@ class HybridRetriever:
                         if doc:
                             doc.metadata["rerank_score"] = float(item.get("score", 0.0))
                             reranked_docs.append(doc)
-                    return reranked_docs[:k]
+                    final_docs = reranked_docs[:k]
+                    retrieval_cache.set(cache_key, final_docs)
+                    return final_docs
                 except Exception as e:
                     logger.warning(f"Reranking failed, using RRF order: {e}")
 
-        return top_candidates[:k]
+        final_docs = top_candidates[:k]
+        retrieval_cache.set(cache_key, final_docs)
+        return final_docs
 
     def invoke(self, query: str) -> List[Document]:
         """LangChain-compatible retriever interface."""

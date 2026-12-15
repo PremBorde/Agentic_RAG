@@ -34,7 +34,14 @@ class LocalFastEmbeddings(Embeddings):
         return [e.tolist() for e in self.model.embed(safe_texts, batch_size=64)]
         
     def embed_query(self, text: str) -> List[float]:
-        return list(self.model.embed([safe_str(text)]))[0].tolist()
+        from backend.utils.cache import embedding_cache
+        norm = safe_str(text)
+        cached = embedding_cache.get(norm)
+        if cached is not None:
+            return cached
+        vec = list(self.model.embed([norm]))[0].tolist()
+        embedding_cache.set(norm, vec)
+        return vec
 
 embeddings = LocalFastEmbeddings()
 

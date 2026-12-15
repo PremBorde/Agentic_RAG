@@ -51,9 +51,11 @@ def get_llm(model_name: Optional[str] = None):
         model_name = DEFAULT_MODEL
 
     if model_name not in _llm_cache:
+        from backend.utils.guardrails import MAX_OUTPUT_TOKENS
         _llm_cache[model_name] = ChatGoogleGenerativeAI(
             model=model_name,
             temperature=0.2,
-            max_retries=1
+            max_retries=1,
+            max_output_tokens=MAX_OUTPUT_TOKENS
         )
     return _llm_cache[model_name]

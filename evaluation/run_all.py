@@ -11,6 +11,7 @@ from evaluation.rag.evaluate_advanced_rag import run_all_benchmarks as run_advan
 from evaluation.tool_selection.evaluate_tools import run_tool_evaluation
 from evaluation.agent_workflows.evaluate_multistep import run_multistep_evaluation
 from evaluation.benchmarks.benchmark_latency import run_latency_benchmarks
+from evaluation.security_eval import run_security_and_guardrail_evaluation
 
 def run_all():
     print("=" * 60)
@@ -48,6 +49,11 @@ def run_all():
     print(f"  -> Router p50: {latency_res['router_latency_ms']['p50']}ms | p95: {latency_res['router_latency_ms']['p95']}ms")
     print(f"  -> Zero-LLM Greeting p50: {latency_res['zero_llm_greeting_latency_ms']['p50']}ms")
 
+    # 6. Security, Guardrails & Isolation Evaluation
+    print("\n[6/6] Evaluating Security, Guardrails & Cross-User Isolation...")
+    sec_res = run_security_and_guardrail_evaluation()
+    print(f"  -> Injection Filter Rate: {sec_res['prompt_injection_filter_rate'] * 100:.1f}% | HITL Dup Block: {sec_res['hitl_duplicate_blocked']} | Isolation: {sec_res['cross_user_isolation_passed']}")
+
     # Aggregate Master Report
     master_summary = {
         "execution_timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -58,7 +64,8 @@ def run_all():
         "best_rag_config": best_config,
         "tools": tool_res,
         "multistep": multi_res,
-        "latency": latency_res
+        "latency": latency_res,
+        "security": sec_res,
     }
 
     reports_dir = os.path.join(os.path.dirname(__file__), "reports")

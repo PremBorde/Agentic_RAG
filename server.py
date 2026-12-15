@@ -48,10 +48,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── Session Security ────────────────────────────────────────────────────────
+# ── Session & Encryption Security ───────────────────────────────────────────
+from backend.utils.crypto import validate_crypto_config
+validate_crypto_config()
+
 env = os.getenv("ENVIRONMENT", "development").lower()
 session_secret = os.getenv("SECRET_KEY") or os.getenv("SESSION_SECRET_KEY") or os.getenv("ENCRYPTION_KEY")
-if not session_secret:
+if not session_secret or "change-this" in session_secret.lower():
+    if env == "production":
+        raise RuntimeError(
+            "CRITICAL SECURITY ERROR: SECRET_KEY (or SESSION_SECRET_KEY / ENCRYPTION_KEY) "
+            "must be configured in production."
+        )
     import secrets
     import logging
     session_secret = secrets.token_hex(32)
@@ -103,6 +111,10 @@ def health_check():
 
     overall_healthy = (db_status == "ok" and vs_status == "ok")
 
+    from backend.utils.cache import embedding_cache, retrieval_cache, response_cache
+    from backend.utils.telemetry import is_langsmith_enabled
+    from backend.utils.tool_registry import tool_registry
+
     return {
         "status": "healthy" if overall_healthy else "degraded",
         "service": "Personal AI Agent Studio",
@@ -117,8 +129,15 @@ def health_check():
                 "chunks_count": vs_chunks
             },
             "google_oauth_configured": bool(get_client_config()),
-            "llm_configured": bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
-        }
+            "llm_configured": bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")),
+            "langsmith_tracing": is_langsmith_enabled(),
+            "registered_tools": [t.name for t in tool_registry.list_tools()],
+        },
+        "caches": {
+            "embedding": {"hits": embedding_cache.hits, "misses": embedding_cache.misses},
+            "retrieval": {"hits": retrieval_cache.hits, "misses": retrieval_cache.misses},
+            "response": {"hits": response_cache.hits, "misses": response_cache.misses},
+        },
     }
 
 # ── Mount Frontend Single Page Application (SPA) ────────────────────────────
