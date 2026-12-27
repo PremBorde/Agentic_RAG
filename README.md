@@ -70,6 +70,12 @@ Instead of burning prompt tokens on wasteful LLM tool-calling loops:
 - **Single-Use Action Bindings**: Every proposed action receives a cryptographic ID bound to exact parameters. Stale requests cannot trigger duplicate actions.
 - **Untrusted Input Protection**: Content retrieved from emails, web pages, or documents is treated as untrusted data; embedded prompt injections are ignored.
 
+### 7. 🔌 Modular MCP Server & Client (`backend/mcp/`)
+- **Standards-Compliant JSON-RPC 2.0**: Exposes all 9 registered tools (`document_rag`, `gmail_read`, `gmail_send`, `calendar_read`, `calendar_write`, `task_manager`, `memory_store`, `web_search`, `image_search`) with Pydantic `inputSchema` validation.
+- **Multiple Transports**: Streamable HTTP (`POST /mcp`, `GET /mcp/tools`), STDIO (`python -m backend.mcp.stdio_server`), and `MCPInProcessClient` / `MCPHttpClient` / `MCPStdioClient`.
+- **Reuses Existing Services**: Thin delegation over existing `ToolRegistry` handlers—write tools (`gmail_send`, `calendar_write`) still enforce HITL approval via `propose_action`.
+- **Reusable Architecture**: `MCPServer` and `MCPClient` have zero RAG coupling and can be reused directly in other multi-agent systems (see [`docs/MCP_ARCHITECTURE.md`](docs/MCP_ARCHITECTURE.md)).
+
 ---
 
 ## 🏛️ System Architecture
@@ -213,6 +219,22 @@ cd ..
 python server.py
 ```
 Open **[http://localhost:8000](http://localhost:8000)** in your browser!
+
+### 5. Render Native Python Deployment (`render.yaml`)
+- **Build Command:** `pip install -r requirements.txt && python scripts/preload_models.py` (pre-caches `BAAI/bge-small-en-v1.5` into `data/models/fastembed`)
+- **Start Command:** `uvicorn server:app --host 0.0.0.0 --port $PORT --workers 1`
+- **512 MB Low-Memory Defaults:** `EMBEDDING_BATCH_SIZE=8`, `FASTEMBED_THREADS=1`, `MAX_CONCURRENT_INGESTIONS=1`
+
+---
+
+## 📚 Documentation & Reports
+
+- [`docs/UPDATED_ARCHITECTURE.md`](docs/UPDATED_ARCHITECTURE.md) — Unified LangGraph, Guardrails & Caching architecture
+- [`docs/MCP_ARCHITECTURE.md`](docs/MCP_ARCHITECTURE.md) — MCP Server/Client integration & AIOps reuse guide
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Production deployment & environment configuration
+- [`docs/EVALUATION.md`](docs/EVALUATION.md) — Evaluation methodology & suites
+- [`docs/reports/TEST_AND_BENCHMARK_REPORT.md`](docs/reports/TEST_AND_BENCHMARK_REPORT.md) — Verified offline & benchmark results
+- [`docs/reports/IMPLEMENTATION_REPORT.md`](docs/reports/IMPLEMENTATION_REPORT.md) & [`docs/reports/FINAL_LAYER_AUDIT.md`](docs/reports/FINAL_LAYER_AUDIT.md) — Full layer audit & upgrade summary
 
 ---
 
