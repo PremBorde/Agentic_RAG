@@ -315,7 +315,7 @@ def web_search_node(state: AgentState) -> dict:
         }
 
     try:
-        search_result = search_web_structured(search_query, max_results=5, timelimit=timeframe)
+        search_result = search_web_structured(search_query, timeframe=timeframe, max_results=5)
     except Exception as exc:
         logger.warning(f"[WEB_SEARCH] Provider exception: {exc}")
         search_result = {"status": "error", "results": [], "timeframe_label": None}

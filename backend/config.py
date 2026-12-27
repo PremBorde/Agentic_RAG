@@ -43,19 +43,33 @@ def get_llm(model_name: Optional[str] = None):
         "gemini-3-flash-preview": "gemini-2.5-flash",
         "gemini-flash-latest": "gemini-2.5-flash",
         "gemini-3.5-flash-lite": "gemini-2.5-flash",
-        "gemini-2.5-flash-lite": "gemini-2.5-flash"
     }
+    requested_model = model_name
     if model_name in alias_map:
         model_name = alias_map[model_name]
     elif not model_name:
         model_name = DEFAULT_MODEL
 
-    if model_name not in _llm_cache:
+    # Disable hidden thinking tokens by default on 2.5-flash for fast time-to-first-token
+    # unless Deep Reasoning was explicitly chosen or GEMINI_THINKING_BUDGET is overridden.
+    thinking_budget_env = os.getenv("GEMINI_THINKING_BUDGET", "").strip()
+    if thinking_budget_env:
+        thinking_budget = int(thinking_budget_env)
+    elif requested_model == "gemini-3.5-flash-lite":
+        thinking_budget = None
+    else:
+        thinking_budget = 0
+
+    cache_key = (model_name, thinking_budget)
+    if cache_key not in _llm_cache:
         from backend.utils.guardrails import MAX_OUTPUT_TOKENS
-        _llm_cache[model_name] = ChatGoogleGenerativeAI(
-            model=model_name,
-            temperature=0.2,
-            max_retries=1,
-            max_output_tokens=MAX_OUTPUT_TOKENS
-        )
-    return _llm_cache[model_name]
+        kwargs = {
+            "model": model_name,
+            "temperature": 0.2,
+            "max_retries": 1,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
+        }
+        if thinking_budget is not None and "2.5-flash" in model_name and "lite" not in model_name:
+            kwargs["thinking_budget"] = thinking_budget
+        _llm_cache[cache_key] = ChatGoogleGenerativeAI(**kwargs)
+    return _llm_cache[cache_key]
