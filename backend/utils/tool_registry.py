@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Type
+from pydantic import BaseModel
 
 
 @dataclass(frozen=True)
@@ -8,12 +9,14 @@ class RegisteredTool:
     description: str
     requires_approval: bool = False
     is_external: bool = False
+    input_schema: Optional[Type[BaseModel]] = None
+    handler: Optional[Callable[..., Any]] = None
 
 
 class ToolRegistry:
     """
-    Lightweight native tool registry and clean extension point for future MCP adapters.
-    MCP is intentionally not enabled because all active tools are first-party native integrations.
+    Lightweight native tool registry and MCP extension point.
+    Supports both direct native invocation and MCP protocol exposure.
     """
 
     def __init__(self) -> None:
@@ -27,6 +30,25 @@ class ToolRegistry:
 
     def get(self, name: str) -> Optional[RegisteredTool]:
         return self._tools.get(name)
+
+    def bind(
+        self,
+        name: str,
+        handler: Callable[..., Any],
+        input_schema: Optional[Type[BaseModel]] = None,
+    ) -> None:
+        """Attaches an execution handler and optional Pydantic input schema to a registered tool."""
+        existing = self._tools.get(name)
+        if not existing:
+            raise KeyError(f"Tool '{name}' is not registered in ToolRegistry.")
+        self._tools[name] = RegisteredTool(
+            name=existing.name,
+            description=existing.description,
+            requires_approval=existing.requires_approval,
+            is_external=existing.is_external,
+            input_schema=input_schema or existing.input_schema,
+            handler=handler,
+        )
 
 
 tool_registry = ToolRegistry()

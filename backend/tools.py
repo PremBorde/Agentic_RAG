@@ -632,8 +632,15 @@ def detect_gmail_intent(text: str) -> Optional[Tuple[str, Dict[str, Any]]]:
         "summarize my emails", "summarize emails", "summarize my mail", "summarize my mails",
         "recent mails", "recent emails", "latest mails", "latest emails", "recent mail"
     ]
-    has_email_word = any(w in t for w in ["email", "emails", "gmail", "inbox", "mail", "mails"])
-    has_read_action = any(w in t for w in ["read", "check", "search", "find", "get", "show", "summarize", "list", "open", "look", "today", "yesterday", "recent", "latest"])
+    # Guard against common typos ("mail motive" -> "main motive") or explicit PDF/document queries without email/gmail/inbox
+    has_explicit_doc_ref = bool(re.search(r"\b(?:pdf|pdfs|document|documents|doc|docs|paper|papers|notes|syllabus|resume|cv|file)\b", t))
+    has_strict_email_kw = bool(re.search(r"\b(?:email|emails|gmail|inbox)\b", t))
+    is_main_typo = bool(re.search(r"\bmail\s+(?:motive|purpose|idea|point|goal|reason|theme|topic|focus|objective|takeaway)\b", t))
+    if (has_explicit_doc_ref and not has_strict_email_kw) or (is_main_typo and not has_strict_email_kw):
+        return None
+
+    has_email_word = bool(re.search(r"\b(?:email|emails|gmail|inbox|mail|mails)\b", t))
+    has_read_action = bool(re.search(r"\b(?:read|check|search|find|get|show|summarize|list|open|look|today|yesterday|recent|latest)\b", t))
 
     if any(k in t for k in email_search_triggers) or (has_email_word and has_read_action):
         max_results = 5

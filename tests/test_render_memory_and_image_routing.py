@@ -64,6 +64,16 @@ class TestRenderMemoryAndImageRouting(unittest.TestCase):
         self.assertEqual(d2.intent, QueryIntent.DOCUMENT_RAG)
         self.assertTrue(d2.rag_invoked)
 
+    def test_mail_motive_typo_and_pdf_clarification_do_not_route_to_gmail(self):
+        from backend.services.router import QueryIntent, classify_query
+
+        d1 = classify_query("Summarize this what exactly is the mail motive for this ?", doc_count=1)
+        self.assertNotEqual(d1.intent, QueryIntent.GMAIL)
+
+        d2 = classify_query("Summarize this what exactly is the mail motive for this ? i was talking about the PDF", doc_count=1)
+        self.assertEqual(d2.intent, QueryIntent.DOCUMENT_RAG)
+        self.assertTrue(d2.rag_invoked)
+
 
 if __name__ == "__main__":
     unittest.main()

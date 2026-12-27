@@ -14,6 +14,7 @@ from backend.routes.memory import router as memory_router
 from backend.routes.actions import router as actions_router
 from backend.routes.conversations import router as conversations_router, threads_router
 from backend.routes.okf import router as okf_router
+from backend.routes.mcp import router as mcp_router
 
 app = FastAPI(
     title="Personal AI Agent Studio",
@@ -85,6 +86,7 @@ app.include_router(actions_router)
 app.include_router(conversations_router)
 app.include_router(threads_router)
 app.include_router(okf_router)
+app.include_router(mcp_router)
 
 # ── Health Check Endpoint ───────────────────────────────────────────────────
 @app.get("/health", tags=["system"])
@@ -147,7 +149,7 @@ if os.path.exists(frontend_dist):
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str):
-        if full_path.startswith("api") or full_path == "health":
+        if full_path.startswith("api") or full_path.startswith("mcp") or full_path == "health":
             raise HTTPException(status_code=404, detail="API endpoint not found")
         file_path = os.path.join(frontend_dist, full_path)
         if full_path and os.path.isfile(file_path):
