@@ -17,4 +17,7 @@
 ## 4. Interview Q&A & Claims Discipline
 - **Q: Why deterministic routing + controlled LLM fallback instead of ReAct on every turn?**
   - *A:* Deterministic routing runs in <1ms with zero LLM cost for 95%+ of queries, while `RouterFallbackOutput` via `with_structured_output` handles ambiguous phrasing without burning Gemini quota.
-- **Claims NOT to make:** Do not claim live multi-node Redis caching, active external MCP servers, or multi-role enterprise RBAC — those were intentionally evaluated and kept lean/single-process.
+- **MCP Claim Guidance:**
+  - *What to claim:* Custom, zero-dependency MCP tools protocol server/client (`backend/mcp/`) exposing all 9 registered tools (`document_rag`, `gmail_read`, `gmail_send`, `calendar_read`, `calendar_write`, `task_manager`, `memory_store`, `web_search`, `image_search`) over STDIO (`backend.mcp.stdio_server`) and HTTP JSON-RPC (`POST /mcp`, `GET /mcp/tools`), with Pydantic schema validation, server-side `actor_id` isolation, and HITL `propose_action` enforcement on write tools.
+  - *Limits NOT to overclaim:* Implements the tools subset (`initialize`, `ping`, `tools/list`, `tools/call` on `MCP_PROTOCOL_VERSION = "2024-11-05"`) only—no MCP `resources` or `prompts` primitives, no Streamable HTTP SSE session transport, and no live external third-party MCP servers or AIOps connectors.
+- **Other Claims NOT to make:** Do not claim live multi-node Redis caching or multi-role enterprise RBAC — those were intentionally evaluated and kept lean/single-process.

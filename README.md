@@ -31,6 +31,7 @@ It goes far beyond basic retrieval chatbots by combining:
 6. **Human-in-the-Loop Action Governance**: Strict security guardrails where any write action (sending an email, creating/deleting a calendar event) produces an interactive proposal card with explicit **Approve & Execute** and **Cancel** controls.
 7. **Task & Reminder Manager**: Persistent SQLite to-do tracking with priorities (`low`, `medium`, `high`), due dates, and overdue alerts.
 8. **Live Web Research**: Non-blocking internet research via DuckDuckGo with built-in query cleaning and fallback timeouts.
+9. **Modular MCP Server & Client (`backend/mcp/`)**: Custom zero-dependency MCP tools protocol (`initialize`, `ping`, `tools/list`, `tools/call`) exposing all 9 registered tools over HTTP JSON-RPC (`POST /mcp`, `GET /mcp/tools`) and STDIO with Pydantic validation, `actor_id` isolation, and HITL enforcement on write tools.
 
 ---
 
@@ -71,8 +72,8 @@ Instead of burning prompt tokens on wasteful LLM tool-calling loops:
 - **Untrusted Input Protection**: Content retrieved from emails, web pages, or documents is treated as untrusted data; embedded prompt injections are ignored.
 
 ### 7. 🔌 Modular MCP Server & Client (`backend/mcp/`)
-- **Standards-Compliant JSON-RPC 2.0**: Exposes all 9 registered tools (`document_rag`, `gmail_read`, `gmail_send`, `calendar_read`, `calendar_write`, `task_manager`, `memory_store`, `web_search`, `image_search`) with Pydantic `inputSchema` validation.
-- **Multiple Transports**: Streamable HTTP (`POST /mcp`, `GET /mcp/tools`), STDIO (`python -m backend.mcp.stdio_server`), and `MCPInProcessClient` / `MCPHttpClient` / `MCPStdioClient`.
+- **MCP Tools Protocol (`2024-11-05`)**: Implements JSON-RPC 2.0 `initialize`, `ping`, `tools/list`, and `tools/call` across all 9 registered tools (`document_rag`, `gmail_read`, `gmail_send`, `calendar_read`, `calendar_write`, `task_manager`, `memory_store`, `web_search`, `image_search`) with Pydantic `inputSchema` validation (tools subset only; no `resources` or `prompts` primitives).
+- **Multiple Transports**: HTTP JSON-RPC transport (`POST /mcp`, `GET /mcp/tools`), STDIO (`python -m backend.mcp.stdio_server`), and `MCPInProcessClient` / `MCPHttpClient` / `MCPStdioClient`.
 - **Reuses Existing Services**: Thin delegation over existing `ToolRegistry` handlers—write tools (`gmail_send`, `calendar_write`) still enforce HITL approval via `propose_action`.
 - **Reusable Architecture**: `MCPServer` and `MCPClient` have zero RAG coupling and can be reused directly in other multi-agent systems (see [`docs/MCP_ARCHITECTURE.md`](docs/MCP_ARCHITECTURE.md)).
 
@@ -81,20 +82,22 @@ Instead of burning prompt tokens on wasteful LLM tool-calling loops:
 ## 🏛️ System Architecture
 
 ```
-                                  [USER REQUEST]
-                                         │
-                                         ▼
-                     [Rate Limits + Input Guardrails + Auth]
-                     (Per-User / Guest Session Isolation)
-                                         │
-                                         ▼
-                     [Unified LangGraph StateGraph Orchestrator]
-                     (prep_app -> SSE Stream | rag_app -> Sync)
-                                         │
-                                         ▼
-                       [Deterministic 11-Intent Router]
-          ┌──────────────────────────────┼──────────────────────────────┐
-          ▼                              ▼                              ▼
+                                  [USER REQUEST]              [MCP CLIENT]
+                                         │               (HTTP /mcp | STDIO)
+                                         ▼                         │
+                     [Rate Limits + Input Guardrails + Auth]       │
+                     (Per-User / Guest Session Isolation)          │
+                                         │                         ▼
+                                         │              [MCPServer (JSON-RPC 2.0)]
+                                         │               (tools/list | tools/call)
+                                         ▼                         │
+                     [Unified LangGraph StateGraph Orchestrator]   │
+                     (prep_app -> SSE Stream | rag_app -> Sync)    │
+                                         │                         │
+                                         ▼                         │
+                       [Deterministic 11-Intent Router]            │
+          ┌──────────────────────────────┼─────────────────────────┼────┐
+          ▼                              ▼                         ▼    ▼
 [Zero-LLM Fast Path]         [Hybrid RAG Pipeline]        [Tools & Controlled Fallback]
 (Greetings, Status,          (FAISS + BM25 + RRF +        (Gmail, Calendar, Tasks, Web,
  Cache Hits -> 0 LLM)         Cond. FlashRank + OKF)       Image + RouterFallbackOutput)

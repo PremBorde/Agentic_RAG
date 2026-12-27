@@ -1,4 +1,4 @@
-"""FastAPI Streamable HTTP MCP routes (/mcp)."""
+"""FastAPI HTTP JSON-RPC MCP routes (/mcp)."""
 from typing import Any, Dict
 from fastapi import APIRouter, Body, Request, Response
 

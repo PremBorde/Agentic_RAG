@@ -1,5 +1,5 @@
 """
-Lightweight MCP Client supporting In-Process, Streamable HTTP, and STDIO transports.
+Lightweight MCP Client supporting In-Process, HTTP JSON-RPC, and STDIO transports.
 Reusable across Agentic RAG and future AIOps multi-agent orchestrators.
 """
 import json
